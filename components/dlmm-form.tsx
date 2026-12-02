@@ -112,7 +112,7 @@ export function DlmmForm({
   const quote = data?.jupiter;
 
   return (
-    <aside className="flex w-[340px] shrink-0 flex-col border-l-[0.5px] border-[#a7a79f4d] bg-[#101010] max-lg:w-full">
+    <aside className="flex h-full w-full flex-col bg-[#101010]">
       <div className="flex h-9 items-center border-b-[0.5px] border-[#a7a79f4d]">
         {(["position", "limit", "swap"] as const).map((item) => (
           <button key={item} type="button" className={`h-full px-3 text-[12px] ${tab === item ? "text-foreground" : "text-faint"}`} onClick={() => setTab(item)}>

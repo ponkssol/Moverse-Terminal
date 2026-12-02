@@ -21,7 +21,7 @@ export function DlmmLeft({ data, now }: { data: PoolDetail | null; now: number }
   }
 
   return (
-    <aside className="w-[300px] shrink-0 overflow-y-auto border-r-[0.5px] border-[#a7a79f4d] text-[12px] max-lg:w-full max-lg:max-h-[70vh]">
+    <aside className="h-full w-full overflow-y-auto text-[12px] max-lg:max-h-[70vh]">
       <div className="px-3 py-3">
         <p className="text-[13px]">{pool?.name ?? (row ? `${row.base.symbol}-${row.quote.symbol}` : "Pool")}</p>
         <p className="mt-1 text-[11px] text-quiet">Fee: {fmtPct(pool?.baseFeePct ?? row?.feePct ?? null)} • Bin Step: {pool?.binStep ?? "n/a"}</p>

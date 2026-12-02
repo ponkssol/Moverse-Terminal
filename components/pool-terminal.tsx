@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ChainMark } from "@/components/chain-mark";
 import { DlmmForm } from "@/components/dlmm-form";
 import { DlmmLeft } from "@/components/dlmm-left";
@@ -27,6 +27,44 @@ import type { Candle, PoolDetail, Trade } from "@/lib/detail";
 import { feeLabel, pctChange, ratio, usd } from "@/lib/format";
 import type { Pool, RugLevel } from "@/lib/types";
 import { cn } from "cn";
+
+const DEFAULT_LAYOUT = { left: 300, side: 420, form: 340, bottom: 176 };
+
+function clamp(value: number | undefined, min: number, max: number, fallback: number) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function dragSize(event: ReactPointerEvent<HTMLElement>, origin: number, axis: "x" | "y", sign: 1 | -1, min: number, max: number, apply: (next: number) => void) {
+  event.preventDefault();
+  const start = axis === "x" ? event.clientX : event.clientY;
+  const target = event.currentTarget;
+  target.setPointerCapture(event.pointerId);
+  const move = (ev: PointerEvent) => {
+    const now = axis === "x" ? ev.clientX : ev.clientY;
+    apply(Math.min(max, Math.max(min, origin + sign * (now - start))));
+  };
+  const up = () => {
+    target.removeEventListener("pointermove", move);
+    target.removeEventListener("pointerup", up);
+  };
+  target.addEventListener("pointermove", move);
+  target.addEventListener("pointerup", up);
+}
+
+function Split({ axis, label, onReset, onPointerDown }: { axis: "x" | "y"; label: string; onReset: () => void; onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void }) {
+  return (
+    <div
+      role="separator"
+      aria-orientation={axis === "x" ? "vertical" : "horizontal"}
+      aria-label={label}
+      title="Drag to resize. Double-click to reset."
+      onDoubleClick={onReset}
+      onPointerDown={onPointerDown}
+      className={axis === "x" ? "z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-[#F5C518] max-lg:hidden" : "z-10 h-1.5 shrink-0 cursor-row-resize hover:bg-[#F5C518]"}
+    />
+  );
+}
 
 const INTERVALS = [
   { group: "Minutes", items: ["1m", "5m", "15m"] },
@@ -56,7 +94,8 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
   const [binLines, setBinLines] = useState(true);
   const [range, setRange] = useState<{ min: number; max: number } | null>(null);
   const reportRange = useCallback((next: { min: number; max: number } | null) => setRange(next), []);
-  const [bottom, setBottom] = useState(176);
+  const [layout, setLayout] = useState(DEFAULT_LAYOUT);
+  const layoutReady = useRef(false);
   const [now, setNow] = useState(0);
   const [clock, setClock] = useState("");
   const [refreshed, setRefreshed] = useState("");
@@ -77,6 +116,28 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
       setStars([]);
     }
   }, []);
+
+  useEffect(() => {
+    const raw = window.localStorage.getItem("moverse.layout.v1");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<typeof DEFAULT_LAYOUT>;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setLayout({
+          left: clamp(parsed.left, 220, 520, DEFAULT_LAYOUT.left),
+          side: clamp(parsed.side, 300, 680, DEFAULT_LAYOUT.side),
+          form: clamp(parsed.form, 280, 520, DEFAULT_LAYOUT.form),
+          bottom: clamp(parsed.bottom, 96, 480, DEFAULT_LAYOUT.bottom),
+        });
+      } catch { /* keep defaults */ }
+    }
+    layoutReady.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!layoutReady.current) return;
+    window.localStorage.setItem("moverse.layout.v1", JSON.stringify(layout));
+  }, [layout]);
 
   useEffect(() => {
     const tick = () => {
@@ -226,7 +287,10 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
       </div>
 
       <div className="flex min-h-0 flex-1 max-lg:block">
-        <DlmmLeft data={data} now={now} />
+        <div className="shrink-0 overflow-hidden border-r-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-r-0" style={{ width: layout.left }}>
+          <DlmmLeft data={data} now={now} />
+        </div>
+        <Split axis="x" label="Resize left panel" onReset={() => setLayout((current) => ({ ...current, left: DEFAULT_LAYOUT.left }))} onPointerDown={(event) => dragSize(event, layout.left, "x", 1, 220, 520, (left) => setLayout((current) => ({ ...current, left })))} />
         {watchOpen ? (
         <aside className="fixed inset-y-10 left-0 z-40 flex w-[260px] flex-col border-r-[0.5px] border-[#a7a79f4d] bg-[#101010]">
           <div className="flex h-8 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
@@ -389,23 +453,8 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
             ))}
             <span className="ml-auto nums text-[11px] text-quiet">{clock}</span>
           </div>
-          <div className="flex shrink-0 flex-col border-t-[0.5px] border-[#a7a79f4d]" style={{ height: bottom }}>
-            <button
-              type="button"
-              aria-label="Resize lower panel"
-              className="h-1.5 cursor-row-resize bg-[#161616]"
-              onMouseDown={(event) => {
-                const startY = event.clientY;
-                const startH = bottom;
-                const move = (ev: MouseEvent) => setBottom(Math.min(360, Math.max(96, startH + (startY - ev.clientY))));
-                const up = () => {
-                  window.removeEventListener("mousemove", move);
-                  window.removeEventListener("mouseup", up);
-                };
-                window.addEventListener("mousemove", move);
-                window.addEventListener("mouseup", up);
-              }}
-            />
+          <div className="flex shrink-0 flex-col border-t-[0.5px] border-[#a7a79f4d]" style={{ height: layout.bottom }}>
+            <Split axis="y" label="Resize lower panel" onReset={() => setLayout((current) => ({ ...current, bottom: DEFAULT_LAYOUT.bottom }))} onPointerDown={(event) => dragSize(event, layout.bottom, "y", -1, 96, 480, (bottom) => setLayout((current) => ({ ...current, bottom })))} />
             <div className="flex h-7 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3">
               {(["positions", "limits", "history", "trades", "farmers", "holders", "safety"] as const).map((item) => (
                 <button key={item} type="button" onClick={() => setTab(item)} className={cn("micro", tab === item ? "text-foreground" : "text-faint")}>
@@ -419,9 +468,14 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
           </div>
         </section>
 
-        <PoolSide chain={chain} address={address} mint={data?.meteora?.tokenX?.address || pool?.base.mint || null} />
-
-        <DlmmForm data={data} onRange={reportRange} />
+        <Split axis="x" label="Resize pools column" onReset={() => setLayout((current) => ({ ...current, side: DEFAULT_LAYOUT.side }))} onPointerDown={(event) => dragSize(event, layout.side, "x", -1, 300, 680, (sideWidth) => setLayout((current) => ({ ...current, side: sideWidth })))} />
+        <div className="shrink-0 overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-l-0" style={{ width: layout.side }}>
+          <PoolSide chain={chain} address={address} mint={data?.meteora?.tokenX?.address || pool?.base.mint || null} />
+        </div>
+        <Split axis="x" label="Resize action panel" onReset={() => setLayout((current) => ({ ...current, form: DEFAULT_LAYOUT.form }))} onPointerDown={(event) => dragSize(event, layout.form, "x", -1, 280, 520, (form) => setLayout((current) => ({ ...current, form })))} />
+        <div className="shrink-0 overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-l-0" style={{ width: layout.form }}>
+          <DlmmForm data={data} onRange={reportRange} />
+        </div>
       </div>
 
       <footer className="flex h-6 shrink-0 items-center gap-4 border-t-[0.5px] border-[#a7a79f4d] px-3">
