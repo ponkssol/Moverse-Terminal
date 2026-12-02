@@ -54,6 +54,7 @@ export type Pool = {
   estFee24h: number | null;
   priceUsd: number | null;
   marketCapUsd: number | null;
+  change5m: number | null;
   change1h: number | null;
   change24h: number | null;
   mintAuth: Authority;

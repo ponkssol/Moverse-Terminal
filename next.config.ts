@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   // the dev client (including HMR) refuses to hydrate on 127.0.0.1.
   allowedDevOrigins: ["127.0.0.1"],
   devIndicators: false,
+  serverExternalPackages: ["@meteora-ag/dlmm", "@solana/web3.js", "@coral-xyz/anchor"],
   turbopack: {
     rules: {
       "*.css": {

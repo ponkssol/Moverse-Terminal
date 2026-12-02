@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChainMark } from "@/components/chain-mark";
+import { DlmmForm } from "@/components/dlmm-form";
+import { DlmmLeft } from "@/components/dlmm-left";
 import { Wordmark } from "@/components/mark";
 import { TokenLogo } from "@/components/token-logo";
 import { CHAINS, chainById, type ChainId } from "@/lib/chains";
@@ -32,7 +34,7 @@ const INTERVALS = [
 ] as const;
 
 type Frame = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
-type BottomTab = "farmers" | "holders" | "safety" | "info";
+type BottomTab = "positions" | "limits" | "history" | "farmers" | "holders" | "safety";
 
 export function PoolTerminal({ chain, address }: { chain: string; address: string }) {
   const router = useRouter();
@@ -47,14 +49,17 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
   const [chainFilter, setChainFilter] = useState<ChainId | "all">("all");
   const [starredOnly, setStarredOnly] = useState(false);
   const [stars, setStars] = useState<string[]>([]);
-  const [collapsed, setCollapsed] = useState(false);
-  const [tab, setTab] = useState<BottomTab>("farmers");
+  const [collapsed] = useState(false);
+  const [tab, setTab] = useState<BottomTab>("positions");
+  const [watchOpen, setWatchOpen] = useState(false);
+  const [binLines, setBinLines] = useState(true);
+  const [range, setRange] = useState<{ min: number; max: number } | null>(null);
+  const reportRange = useCallback((next: { min: number; max: number } | null) => setRange(next), []);
   const [bottom, setBottom] = useState(176);
   const [now, setNow] = useState(0);
   const [clock, setClock] = useState("");
   const [refreshed, setRefreshed] = useState("");
-  const [side, setSide] = useState<"add" | "remove">("add");
-  const [amount, setAmount] = useState("1000");
+  const [side] = useState<"add" | "remove">("add");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -176,16 +181,6 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
   }
 
   const liquidityHref = data?.links.find((link) => link.label === "Meteora" || link.label === "Raydium")?.href ?? pool?.url;
-  const dailyPerK =
-    pool?.estFee24h != null && pool.liquidityUsd != null && pool.liquidityUsd > 0
-      ? (pool.estFee24h / pool.liquidityUsd) * 1000
-      : null;
-  const typed = Number(amount.replace(/[$,\s]/g, ""));
-  const dailyForAmount =
-    dailyPerK != null && Number.isFinite(typed) ? (dailyPerK / 1000) * typed : null;
-  const modes = pool?.feeKind === "dlmm" ? ["Spot", "Curve", "Bid-Ask"] : ["Full range"];
-  const [mode, setMode] = useState("Spot");
-  const activeMode = modes.includes(mode) ? mode : modes[0];
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-auto">
@@ -230,12 +225,14 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
       </div>
 
       <div className="flex min-h-0 flex-1 max-lg:block">
-        <aside className={cn("flex w-[260px] shrink-0 flex-col border-r-[0.5px] border-[#a7a79f4d] bg-[#101010] max-lg:w-full max-lg:border-r-0 max-lg:border-b-[0.5px]", collapsed && "lg:w-10")}>
+        <DlmmLeft data={data} now={now} />
+        {watchOpen ? (
+        <aside className="fixed inset-y-10 left-0 z-40 flex w-[260px] flex-col border-r-[0.5px] border-[#a7a79f4d] bg-[#101010]">
           <div className="flex h-8 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
             <button type="button" className={cn("text-[12px]", !starredOnly ? "text-foreground" : "text-faint")} onClick={() => setStarredOnly(false)}>All</button>
             <button type="button" className={cn("text-[12px]", starredOnly ? "text-foreground" : "text-faint")} onClick={() => setStarredOnly(true)}>Starred</button>
-            <button type="button" className="ml-auto text-[11px] text-faint" onClick={() => setCollapsed((value) => !value)} aria-label="Collapse watchlist">
-              {collapsed ? ">" : "<"}
+            <button type="button" className="ml-auto text-[11px] text-faint" onClick={() => setWatchOpen(false)} aria-label="Close watchlist">
+              Close
             </button>
           </div>
           {!collapsed ? (
@@ -296,6 +293,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
             </>
           ) : null}
         </aside>
+        ) : null}
 
         <section className="flex min-w-0 flex-1 flex-col max-lg:min-h-[640px]">
           <div className="flex h-9 shrink-0 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-3">
@@ -304,6 +302,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
             </button>
             {pool ? <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={16} /> : null}
             <span className="text-[13px]">{pool ? `${pool.base.symbol}/${pool.quote.symbol}` : "—"}</span>
+            <button type="button" className="text-[11px] text-quiet" onClick={() => setWatchOpen(true)}>Watchlist</button>
             <button
               type="button"
               className="nums text-[11px] text-quiet"
@@ -365,18 +364,22 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
                 </div>
               ) : null}
             </div>
+            <button type="button" className={cn("h-6 border-[0.5px] px-2 text-[12px]", binLines ? "border-primary text-foreground" : "border-[#a7a79f4d] text-faint")} onClick={() => setBinLines((value) => !value)}>
+              Bin lines
+            </button>
             <div className="ml-auto inline-flex border-[0.5px] border-[#a7a79f4d]">
               <button type="button" className={cn("h-6 px-2 text-[12px]", scale === "price" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setScale("price")}>Price</button>
               <button type="button" className={cn("h-6 px-2 text-[12px]", scale === "mcap" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setScale("mcap")}>MCap</button>
             </div>
           </div>
           <div className="relative min-h-[240px] flex-1">
+            {data?.candles && data.candles.length > 1 ? <Ohlc candles={data.candles} /> : null}
             {error ? <p className="p-4 text-[13px] text-down">{error}</p> : null}
             {!data && !error ? <p className="p-4 text-[13px] text-quiet">Loading the pool…</p> : null}
             {scale === "mcap" ? (
               <p className="grid h-full place-items-center text-[13px] text-faint">n/a — the public candle feed is price, not market cap.</p>
             ) : (
-              <CandlePane candles={data?.candles ?? []} />
+              <CandlePane candles={data?.candles ?? []} lines={binLines ? range : null} />
             )}
           </div>
           <div className="flex h-7 shrink-0 items-center gap-2 border-t-[0.5px] border-[#a7a79f4d] px-2">
@@ -403,9 +406,9 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
               }}
             />
             <div className="flex h-7 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3">
-              {(["farmers", "holders", "safety", "info"] as const).map((item) => (
+              {(["positions", "limits", "history", "farmers", "holders", "safety"] as const).map((item) => (
                 <button key={item} type="button" onClick={() => setTab(item)} className={cn("micro", tab === item ? "text-foreground" : "text-faint")}>
-                  {item === "info" ? "Pool info" : item}
+                  {item === "positions" ? "Positions" : item === "limits" ? "Limit orders" : item === "history" ? "History" : item}
                 </button>
               ))}
             </div>
@@ -444,59 +447,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
           </div>
         </aside>
 
-        <aside className="flex w-[300px] shrink-0 flex-col border-l-[0.5px] border-[#a7a79f4d] bg-[#101010] max-lg:w-full max-lg:border-t-[0.5px] max-lg:border-l-0">
-          <div className="grid grid-cols-2 border-b-[0.5px] border-[#a7a79f4d]">
-            <button type="button" className={cn("h-9 text-[13px]", side === "add" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setSide("add")}>Add</button>
-            <button type="button" className={cn("h-9 text-[13px]", side === "remove" ? "bg-[#e8695e] text-[#1c1c1c]" : "text-quiet")} onClick={() => setSide("remove")}>Remove</button>
-          </div>
-          <div className="flex gap-1 border-b-[0.5px] border-[#a7a79f4d] px-2 py-1.5">
-            {modes.map((item) => (
-              <button key={item} type="button" onClick={() => setMode(item)} className={cn("h-6 px-2 text-[11px]", activeMode === item ? "bg-[#303030] text-foreground" : "text-faint")}>
-                {item}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-2 p-3">
-            <label className="block text-[12px] text-quiet">
-              {side === "add" ? "Deposit" : "Withdraw"} USD
-              <input
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                className="mt-1 h-9 w-full border-[0.5px] border-[#a7a79f4d] bg-[#161616] px-2 text-[13px] outline-none"
-              />
-            </label>
-            <div className="flex gap-1">
-              {["100", "500", "1000", "Max"].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="h-6 flex-1 border-[0.5px] border-[#a7a79f4d] text-[11px] text-quiet"
-                  onClick={() => setAmount(preset === "Max" ? String(Math.round(pool?.liquidityUsd ?? 0)) : preset)}
-                >
-                  {preset === "1000" ? "1,000" : preset}
-                </button>
-              ))}
-            </div>
-            <a href={liquidityHref || pool?.url || "/explore"} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center bg-primary text-[13px] font-medium text-primary-foreground">
-              {side === "add" ? "Add on DEX" : "Remove on DEX"}
-            </a>
-            <Info label="Fee tier" value={pool ? feeLabel(pool) : "—"} />
-            <Info label="Est. daily fees / $1K" value={dailyPerK == null ? "—" : usd(dailyPerK)} />
-            <Info label="Est. daily at amount" value={dailyForAmount == null ? "—" : usd(dailyForAmount)} />
-            <Info label="Est. APR" value={apr(pool)} />
-            <Info label="Bin step" value={data?.binStep == null ? "n/a" : String(data.binStep)} />
-            <Info label="Route" value={pool?.dexName ?? "—"} />
-            <div className="border-[0.5px] border-[#e8695e]/50 bg-[#e8695e]/10 p-2">
-              <p className="text-[12px] text-down">{data?.risks.length ?? 0} risks</p>
-              <ul className="mt-1 space-y-1">
-                {(data?.risks.length ? data.risks : []).map((risk) => (
-                  <li key={risk.name} className="text-[11px] text-quiet">{risk.level}: {risk.name}</li>
-                ))}
-                {!data?.risks.length ? <li className="text-[11px] text-faint">No risk list from the free feed.</li> : null}
-              </ul>
-            </div>
-          </div>
-        </aside>
+        <DlmmForm data={data} onRange={reportRange} />
       </div>
 
       <footer className="flex h-6 shrink-0 items-center gap-4 border-t-[0.5px] border-[#a7a79f4d] px-3">
@@ -511,8 +462,33 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
 }
 
 function BottomPane({ tab, data }: { tab: BottomTab; data: PoolDetail | null }) {
+  const [history, setHistory] = useState<"positions" | "limits">("positions");
   if (!data) return <p className="grid h-full place-items-center text-[12px] text-faint">Loading…</p>;
   const pool = data.pool;
+  if (tab === "positions" || tab === "limits") {
+    return (
+      <div className="grid h-full place-items-center px-4 text-center">
+        <div>
+          <p className="text-[14px]">No Wallet Connected</p>
+          <p className="mt-1 text-[12px] text-faint">Connect your wallet to view your open {tab === "positions" ? "positions" : "limit orders"}</p>
+          <p className="mt-3 inline-flex h-8 items-center bg-primary px-3 text-[12px] font-medium text-primary-foreground">
+            {tab === "positions" ? "Create Position" : "Create Limit Order"}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (tab === "history") {
+    return (
+      <div>
+        <div className="flex gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3 py-1">
+          <button type="button" className={history === "positions" ? "text-foreground" : "text-faint"} onClick={() => setHistory("positions")}>Positions</button>
+          <button type="button" className={history === "limits" ? "text-foreground" : "text-faint"} onClick={() => setHistory("limits")}>Limit orders</button>
+        </div>
+        <p className="grid h-24 place-items-center text-[12px] text-faint">No Wallet Connected</p>
+      </div>
+    );
+  }
   if (tab === "farmers") {
     return (
       <div className="grid h-full place-items-center px-4 text-center">
@@ -573,7 +549,23 @@ function BottomPane({ tab, data }: { tab: BottomTab; data: PoolDetail | null }) 
   );
 }
 
-function CandlePane({ candles }: { candles: Candle[] }) {
+function Ohlc({ candles }: { candles: Candle[] }) {
+  const last = candles[candles.length - 1];
+  let high = candles[0]?.h ?? 0;
+  let low = candles[0]?.l ?? 0;
+  for (const candle of candles) {
+    if (candle.h > high) high = candle.h;
+    if (candle.l < low) low = candle.l;
+  }
+  return (
+    <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-between text-[11px]">
+      <p className="nums text-quiet">O {last?.o.toPrecision(4)} H {last?.h.toPrecision(4)} L {last?.l.toPrecision(4)} C {last?.c.toPrecision(4)} V {last ? last.v.toFixed(0) : "n/a"}</p>
+      <p className="nums"><span className="text-up">High {high.toPrecision(4)}</span> <span className="text-down">Low {low.toPrecision(4)}</span></p>
+    </div>
+  );
+}
+
+function CandlePane({ candles, lines }: { candles: Candle[]; lines: { min: number; max: number } | null }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = ref.current;
@@ -610,6 +602,10 @@ function CandlePane({ candles }: { candles: Candle[] }) {
       volume: candle.v,
     }));
     series.setData(rows.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+    if (lines) {
+      series.createPriceLine({ price: lines.min, color: "#F5C518", lineWidth: 1, title: "Min bin" });
+      series.createPriceLine({ price: lines.max, color: "#F5C518", lineWidth: 1, title: "Max bin" });
+    }
     volume.setData(rows.map((row) => ({
       time: row.time,
       value: row.volume,
@@ -619,7 +615,7 @@ function CandlePane({ candles }: { candles: Candle[] }) {
     if (panes[1]) panes[1].setHeight(72);
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [candles]);
+  }, [candles, lines]);
   if (candles.length < 2) return <p className="grid h-full place-items-center text-[13px] text-faint">n/a</p>;
   return <div ref={ref} className="h-full w-full" />;
 }
@@ -637,15 +633,6 @@ function Cell({ label, value, className }: { label: string; value: string; class
     <div className="border-r-[0.5px] border-[#a7a79f4d] px-2 py-1">
       <p className="micro text-faint">{label}</p>
       <p className={cn("nums text-[12px]", className)}>{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 text-[12px]">
-      <span className="text-quiet">{label}</span>
-      <span className="nums text-right">{value}</span>
     </div>
   );
 }

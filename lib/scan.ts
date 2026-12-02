@@ -33,6 +33,7 @@ type Draft = {
   volume24h: number | null;
   priceUsd: number | null;
   marketCapUsd: number | null;
+  change5m: number | null;
   change1h: number | null;
   change24h: number | null;
   namedFee: number | null;
@@ -229,6 +230,7 @@ function toPool(draft: Draft, logos: Map<string, string>): Pool {
     estFee24h,
     priceUsd: draft.priceUsd,
     marketCapUsd: draft.marketCapUsd,
+    change5m: draft.change5m,
     change1h: draft.change1h,
     change24h: draft.change24h,
     mintAuth: na ? "na" : (auth?.mint ?? "unknown"),
@@ -322,6 +324,7 @@ function ingestGecko(data: unknown, drafts: Map<string, Draft>, chain: ChainId):
       volume24h: num(obj(attrs.volume_usd).h24),
       priceUsd: num(attrs.base_token_price_usd),
       marketCapUsd: num(attrs.market_cap_usd),
+      change5m: num(obj(attrs.price_change_percentage).m5),
       change1h: num(obj(attrs.price_change_percentage).h1),
       change24h: num(obj(attrs.price_change_percentage).h24),
       namedFee: feeFromName(poolName),
@@ -362,6 +365,7 @@ function ingestDexPair(
     volume24h: num(obj(row.volume).h24),
     priceUsd: num(row.priceUsd),
     marketCapUsd: num(row.marketCap),
+    change5m: num(obj(row.priceChange).m5),
     change1h: num(obj(row.priceChange).h1),
     change24h: num(obj(row.priceChange).h24),
     namedFee: null as number | null,
@@ -382,6 +386,7 @@ function ingestDexPair(
     if (market.volume24h != null) existing.volume24h = market.volume24h;
     if (market.priceUsd != null) existing.priceUsd = market.priceUsd;
     if (market.marketCapUsd != null) existing.marketCapUsd = market.marketCapUsd;
+    if (market.change5m != null) existing.change5m = market.change5m;
     if (market.change1h != null) existing.change1h = market.change1h;
     if (market.change24h != null) existing.change24h = market.change24h;
     if (existing.createdAt == null) existing.createdAt = market.createdAt;

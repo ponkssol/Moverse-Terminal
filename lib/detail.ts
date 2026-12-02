@@ -1,5 +1,6 @@
 import { chainById, type ChainId } from "@/lib/chains";
 import { dlmmFarmers, pullJson, rugLevelFrom } from "@/lib/enrich";
+import { loadMeteoraPool, type MeteoraPool } from "@/lib/meteora";
 import { getScan } from "@/lib/scan";
 import type { Pool, RugRisk } from "@/lib/types";
 
@@ -31,6 +32,8 @@ export type PoolDetail = {
   risks: RugRisk[];
   links: { label: string; href: string }[];
   scannedAt: number;
+  meteora: MeteoraPool | null;
+  jupiter: { inAmount: string; outAmount: string; price: number | null } | null;
 };
 
 const TF: Record<string, { frame: string; aggregate: number }> = {
@@ -48,7 +51,12 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
   const scan = await getScan().catch(() => null);
   let pool = scan?.pools.find((row) => row.chain === chain.id && row.address === address) ?? null;
   if (!pool) pool = await poolFromGecko(chain.id, address);
+  const meteora = chain.kind === "solana" ? await loadMeteoraPool(address) : null;
+  if (!pool && meteora) pool = poolFromMeteora(chain.id, address, meteora);
   if (!pool) return null;
+  if (meteora?.poolType === "dlmm") {
+    pool = { ...pool, feePct: pool.feePct ?? meteora.baseFeePct, feeKind: "dlmm", dexGroup: "meteora", dexName: pool.dexName || "Meteora DLMM" };
+  }
 
   const spec = TF[tf] ?? TF["1h"];
   const [ohlcv, tradesRaw, extra] = await Promise.all([
@@ -64,15 +72,12 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
     .filter((row): row is Candle => row != null)
     .reverse();
 
-  let feeVariablePct: number | null = null;
-  let binStep: number | null = null;
-  if (pool.feeKind === "dlmm") {
-    const meta = await pullJson(`https://dlmm.datapi.meteora.ag/pools/${address}`);
-    feeVariablePct = num(obj(meta).dynamic_fee_pct);
-    binStep = num(obj(obj(meta).pool_config).bin_step) ?? num(obj(meta).bin_step);
-  }
-
+  const feeVariablePct = meteora?.dynamicFeePct ?? null;
+  const binStep = meteora?.binStep ?? null;
   const farmers = pool.farmers ?? (pool.feeKind === "dlmm" ? await dlmmFarmers(address) : null);
+  const jupiter = meteora?.tokenX && meteora.tokenY
+    ? await jupiterPrice(meteora.tokenX.address, meteora.tokenY.address)
+    : null;
 
   return {
     pool: {
@@ -97,8 +102,25 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
     lpLockedPct: extra?.lpLockedPct ?? pool.lpLockedPct,
     farmers,
     risks: extra?.risks ?? pool.rugRisks,
-    links: linksFor(pool),
+    links: linksFor(pool, meteora),
     scannedAt: Date.now(),
+    meteora,
+    jupiter,
+  };
+}
+
+async function jupiterPrice(input: string, output: string) {
+  const amount = "1000000";
+  const data = await pullJson(
+    `https://lite-api.jup.ag/swap/v1/quote?inputMint=${input}&outputMint=${output}&amount=${amount}&slippageBps=50`,
+  );
+  if (!data) return null;
+  const inn = num(data.inAmount);
+  const out = num(data.outAmount);
+  return {
+    inAmount: str(data.inAmount) || amount,
+    outAmount: str(data.outAmount),
+    price: inn && out ? out / inn : null,
   };
 }
 
@@ -154,6 +176,7 @@ async function poolFromGecko(chain: ChainId, address: string): Promise<Pool | nu
     estFee24h: fee != null && vol24 != null ? (vol24 * fee) / 100 : null,
     priceUsd: num(attrs.base_token_price_usd),
     marketCapUsd: num(attrs.market_cap_usd),
+    change5m: num(obj(attrs.price_change_percentage).m5),
     change1h: num(obj(attrs.price_change_percentage).h1),
     change24h: num(obj(attrs.price_change_percentage).h24),
     mintAuth: chain === "solana" ? "unknown" : "na",
@@ -202,7 +225,7 @@ async function solanaSafety(pool: Pool) {
   };
 }
 
-function linksFor(pool: Pool): { label: string; href: string }[] {
+function linksFor(pool: Pool, meteora: MeteoraPool | null): { label: string; href: string }[] {
   const links = [{ label: "DexScreener", href: pool.url }];
   if (pool.chain === "solana") links.push({ label: "Solscan", href: `https://solscan.io/account/${pool.address}` });
   if (pool.chain === "ethereum") links.push({ label: "Etherscan", href: `https://etherscan.io/address/${pool.address}` });
@@ -214,7 +237,23 @@ function linksFor(pool: Pool): { label: string; href: string }[] {
   if (pool.dexGroup === "raydium") {
     links.push({ label: "Raydium", href: `https://raydium.io/liquidity-pools/?token=${pool.base.mint}` });
   }
-  return links;
+  const mint = meteora?.tokenX?.address || pool.base.mint;
+  const tools: { label: string; href: string }[] = [
+    { label: "Jupiter", href: `https://jup.ag/swap?sell=${pool.quote.mint}&buy=${mint}` },
+    { label: "Birdeye", href: `https://birdeye.so/token/${mint}?chain=${pool.chain === "solana" ? "solana" : pool.chain}` },
+    { label: "GeckoTerminal", href: `https://www.geckoterminal.com/${pool.chain === "ethereum" ? "eth" : pool.chain}/pools/${pool.address}` },
+    { label: "DEXTools", href: `https://www.dextools.io/app/en/${pool.chain}/pair-explorer/${pool.address}` },
+    { label: "GMGN", href: `https://gmgn.ai/${pool.chain === "solana" ? "sol" : pool.chain}/token/${mint}` },
+  ];
+  if (pool.chain === "solana") {
+    tools.push(
+      { label: "Banana Gun", href: "https://t.me/BananaGunSolana_bot" },
+      { label: "Fluxbot", href: "https://t.me/fluxbeam_bot" },
+      { label: "Trojan", href: "https://t.me/solaboratory_bot" },
+      { label: "Maestro", href: "https://t.me/MaestroSniperBot" },
+    );
+  }
+  return [...links, ...tools];
 }
 
 function readCandle(value: unknown): Candle | null {
@@ -257,6 +296,47 @@ function readTrade(value: unknown, baseMint: string): Trade | null {
     size,
     wallet: str(attrs.tx_from_address),
     tx: str(attrs.tx_hash),
+  };
+}
+
+function poolFromMeteora(chain: ChainId, address: string, meta: MeteoraPool): Pool {
+  const base = meta.tokenX;
+  const quote = meta.tokenY;
+  return {
+    chain,
+    address,
+    dexName: "Meteora DLMM",
+    dexGroup: "meteora",
+    labels: ["dlmm"],
+    base: { mint: base?.address ?? "", symbol: base?.symbol || "—", name: base?.name || "", logo: null },
+    quote: { mint: quote?.address ?? "", symbol: quote?.symbol || "—", name: quote?.name || "" },
+    createdAt: null,
+    liquidityUsd: meta.tvl,
+    volume5m: null,
+    volume1h: null,
+    volume6h: null,
+    volume24h: meta.volume24h,
+    volLiq: meta.tvl && meta.volume24h ? meta.volume24h / meta.tvl : null,
+    feePct: meta.baseFeePct,
+    feeKind: "dlmm",
+    estFee1h: null,
+    estFee24h: meta.fees24h,
+    priceUsd: base?.price ?? meta.price,
+    marketCapUsd: base?.marketCap ?? null,
+    change5m: null,
+    change1h: null,
+    change24h: meta.priceChangePct,
+    mintAuth: base?.mintAuth == null ? "unknown" : base.mintAuth ? "active" : "revoked",
+    freezeAuth: base?.freeze == null ? "unknown" : base.freeze ? "active" : "revoked",
+    rugScore: null,
+    rugLevel: "na",
+    rugRisks: [],
+    holderCount: base?.holders ?? null,
+    top10Pct: base?.top10Pct ?? null,
+    devPct: base?.devPct ?? null,
+    lpLockedPct: null,
+    farmers: meta.totalLps,
+    url: `https://app.meteora.ag/dlmm/${address}`,
   };
 }
 

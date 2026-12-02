@@ -33,3 +33,5 @@ No API keys. The server route reads:
 Responses are cached in the server process (about 45 seconds for a full scan, 10 minutes for chain reads) so a refresh does not stampede the public APIs. Set `SOLANA_RPC_URL` if you want a different RPC.
 
 Fee tiers are read from the pool account when the layout is known (Raydium AMM v4, CPMM, CLMM, Orca Whirlpool, Meteora DLMM base fee). Anything else, including PumpSwap's dynamic fee, is shown as `unknown` and fails the fee check. DLMM estimates use the base fee only; the variable fee can be higher.
+
+The pool page for a Meteora DLMM pair fills the left panel, the position form, and the explore Meteora table from Meteora's public discovery API (`pool-discovery-api.datapi.meteora.ag`), the DLMM data API, on-chain bins via `@meteora-ag/dlmm`, and a Jupiter quote. A field the feed does not publish is shown as `n/a`. Raydium and EVM pools keep the same layout and leave DLMM-only rows as `n/a`. There is no wallet connection: the yellow button opens the pool on Meteora. Global settings stay in `localStorage`.

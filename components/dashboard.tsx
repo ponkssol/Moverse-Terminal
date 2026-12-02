@@ -5,6 +5,7 @@ import { AlertCards } from "@/components/alert-cards";
 import { CropMarks } from "@/components/crop-marks";
 import { Filters } from "@/components/filters";
 import { Kpis } from "@/components/kpis";
+import { MeteoraBoard } from "@/components/meteora-board";
 import { NavBar } from "@/components/nav-bar";
 import { PoolTable } from "@/components/pool-table";
 import { Ticker } from "@/components/ticker";
@@ -234,6 +235,7 @@ export function Dashboard() {
               now={now}
               onSort={(sort: SortKey) => setFilters((current) => ({ ...current, sort }))}
             />
+            <MeteoraBoard now={now} />
             <Sources sources={data.sources} durationMs={data.durationMs} />
           </>
         ) : error && !data ? null : (
