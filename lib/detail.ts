@@ -4,27 +4,42 @@ import { getScan } from "@/lib/scan";
 import type { Pool, RugRisk } from "@/lib/types";
 
 export type Candle = { t: number; o: number; h: number; l: number; c: number; v: number };
-export type Trade = { time: string; side: string; usd: number | null; price: number | null; wallet: string; tx: string };
+export type Trade = {
+  time: string;
+  side: string;
+  usd: number | null;
+  price: number | null;
+  size: number | null;
+  wallet: string;
+  tx: string;
+};
+
+export type HolderRow = { address: string; pct: number | null };
 
 export type PoolDetail = {
   pool: Pool;
   candles: Candle[];
   trades: Trade[];
   feeVariablePct: number | null;
+  binStep: number | null;
   holderCount: number | null;
   top10Pct: number | null;
+  topHolders: HolderRow[];
   devPct: number | null;
   lpLockedPct: number | null;
   farmers: number | null;
   risks: RugRisk[];
   links: { label: string; href: string }[];
+  scannedAt: number;
 };
 
 const TF: Record<string, { frame: string; aggregate: number }> = {
+  "1m": { frame: "minute", aggregate: 1 },
   "5m": { frame: "minute", aggregate: 5 },
   "15m": { frame: "minute", aggregate: 15 },
   "1h": { frame: "hour", aggregate: 1 },
   "4h": { frame: "hour", aggregate: 4 },
+  "1d": { frame: "day", aggregate: 1 },
 };
 
 export async function loadPoolDetail(chainId: string, address: string, tf: string): Promise<PoolDetail | null> {
@@ -50,10 +65,11 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
     .reverse();
 
   let feeVariablePct: number | null = null;
+  let binStep: number | null = null;
   if (pool.feeKind === "dlmm") {
     const meta = await pullJson(`https://dlmm.datapi.meteora.ag/pools/${address}`);
     feeVariablePct = num(obj(meta).dynamic_fee_pct);
-    if (feeVariablePct != null && feeVariablePct > 1) feeVariablePct = feeVariablePct;
+    binStep = num(obj(obj(meta).pool_config).bin_step) ?? num(obj(meta).bin_step);
   }
 
   const farmers = pool.farmers ?? (pool.feeKind === "dlmm" ? await dlmmFarmers(address) : null);
@@ -71,16 +87,28 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
       farmers,
     },
     candles,
-    trades: asArray(obj(tradesRaw).data).slice(0, 18).map(readTrade).filter((row): row is Trade => row != null),
+    trades: readTrades(tradesRaw, pool.base.mint),
     feeVariablePct,
+    binStep,
     holderCount: extra?.holderCount ?? pool.holderCount,
     top10Pct: extra?.top10Pct ?? pool.top10Pct,
+    topHolders: extra?.topHolders ?? [],
     devPct: extra?.devPct ?? pool.devPct,
     lpLockedPct: extra?.lpLockedPct ?? pool.lpLockedPct,
     farmers,
     risks: extra?.risks ?? pool.rugRisks,
     links: linksFor(pool),
+    scannedAt: Date.now(),
   };
+}
+
+export async function loadTrades(chainId: string, address: string): Promise<Trade[]> {
+  const chain = chainById(chainId);
+  if (!chain) return [];
+  const scan = await getScan().catch(() => null);
+  const base = scan?.pools.find((row) => row.chain === chain.id && row.address === address)?.base.mint ?? "";
+  const tradesRaw = await pullJson(`https://api.geckoterminal.com/api/v2/networks/${chain.gecko}/pools/${address}/trades`);
+  return readTrades(tradesRaw, base);
 }
 
 async function poolFromGecko(chain: ChainId, address: string): Promise<Pool | null> {
@@ -125,6 +153,7 @@ async function poolFromGecko(chain: ChainId, address: string): Promise<Pool | nu
     estFee1h: fee != null && vol1 != null ? (vol1 * fee) / 100 : null,
     estFee24h: fee != null && vol24 != null ? (vol24 * fee) / 100 : null,
     priceUsd: num(attrs.base_token_price_usd),
+    marketCapUsd: num(attrs.market_cap_usd),
     change1h: num(obj(attrs.price_change_percentage).h1),
     change24h: num(obj(attrs.price_change_percentage).h24),
     mintAuth: chain === "solana" ? "unknown" : "na",
@@ -151,7 +180,11 @@ async function solanaSafety(pool: Pool) {
   }));
   const score = num(report.score_normalised);
   const holders = asArray(report.topHolders);
-  const top10 = holders.slice(0, 10).reduce<number>((sum, row) => sum + (num(obj(row).pct) ?? 0), 0);
+  const topHolders = holders.slice(0, 10).map((row) => ({
+    address: str(obj(row).address) || str(obj(row).owner),
+    pct: num(obj(row).pct),
+  }));
+  const top10 = topHolders.reduce((sum, row) => sum + (row.pct ?? 0), 0);
   const supply = num(obj(report.token).supply);
   const creator = num(report.creatorBalance);
   const dev = supply && creator != null && supply > 0 ? (creator / supply) * 100 : null;
@@ -159,7 +192,8 @@ async function solanaSafety(pool: Pool) {
   const locked = num(obj(market?.lp).lpLockedPct) ?? num(report.lpLockedPct);
   return {
     holderCount: int(report.totalHolders),
-    top10Pct: holders.length ? Math.round(top10 * 10) / 10 : null,
+    top10Pct: topHolders.length ? Math.round(top10 * 10) / 10 : null,
+    topHolders,
     devPct: dev != null && dev <= 100 ? Math.round(dev * 10) / 10 : null,
     lpLockedPct: locked,
     rugScore: score,
@@ -190,15 +224,37 @@ function readCandle(value: unknown): Candle | null {
   return { t, o, h, l, c, v: Number.isFinite(v) ? v : 0 };
 }
 
-function readTrade(value: unknown): Trade | null {
+function readTrades(raw: Record<string, unknown> | null, baseMint: string): Trade[] {
+  return asArray(obj(raw).data)
+    .slice(0, 40)
+    .map((row) => readTrade(row, baseMint))
+    .filter((row): row is Trade => row != null);
+}
+
+function readTrade(value: unknown, baseMint: string): Trade | null {
   const attrs = obj(obj(value).attributes);
   const time = str(attrs.block_timestamp);
   if (!time) return null;
+  const fromMint = str(attrs.from_token_address);
+  const toMint = str(attrs.to_token_address);
+  const base = baseMint.toLowerCase();
+  const fromIsBase = Boolean(base) && fromMint.toLowerCase() === base;
+  const toIsBase = Boolean(base) && toMint.toLowerCase() === base;
+  let size: number | null = null;
+  if (fromIsBase) size = num(attrs.from_token_amount);
+  else if (toIsBase) size = num(attrs.to_token_amount);
+  else size = num(attrs.to_token_amount) ?? num(attrs.from_token_amount);
+  const price = fromIsBase
+    ? num(attrs.price_from_in_usd)
+    : toIsBase
+      ? num(attrs.price_to_in_usd)
+      : num(attrs.price_from_in_usd) ?? num(attrs.price_to_in_usd);
   return {
     time,
     side: str(attrs.kind) || "swap",
     usd: num(attrs.volume_in_usd),
-    price: num(attrs.price_to_in_usd) ?? num(attrs.price_from_in_usd),
+    price,
+    size,
     wallet: str(attrs.tx_from_address),
     tx: str(attrs.tx_hash),
   };

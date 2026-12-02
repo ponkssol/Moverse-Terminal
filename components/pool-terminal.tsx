@@ -1,238 +1,703 @@
 "use client";
 
+import {
+  CandlestickSeries,
+  ColorType,
+  HistogramSeries,
+  createChart,
+  type IChartApi,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import {
+  ExternalLink,
+  Shield,
+  Star,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChainMark } from "@/components/chain-mark";
-import { CropMarks } from "@/components/crop-marks";
-import { NavBar } from "@/components/nav-bar";
+import { Wordmark } from "@/components/mark";
 import { TokenLogo } from "@/components/token-logo";
-import { chainById, type ChainId } from "@/lib/chains";
+import { CHAINS, chainById, type ChainId } from "@/lib/chains";
 import type { Candle, PoolDetail, Trade } from "@/lib/detail";
 import { feeLabel, pctChange, ratio, usd } from "@/lib/format";
-import type { Pool } from "@/lib/types";
+import type { Pool, RugLevel } from "@/lib/types";
+import { cn } from "cn";
 
-const FRAMES = ["5m", "15m", "1h", "4h"] as const;
+const INTERVALS = [
+  { group: "Minutes", items: ["1m", "5m", "15m"] },
+  { group: "Hours", items: ["1h", "4h"] },
+  { group: "Days", items: ["1d"] },
+] as const;
+
+type Frame = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+type BottomTab = "farmers" | "holders" | "safety" | "info";
 
 export function PoolTerminal({ chain, address }: { chain: string; address: string }) {
-  const [tf, setTf] = useState<(typeof FRAMES)[number]>("1h");
+  const router = useRouter();
+  const [tf, setTf] = useState<Frame>("15m");
+  const [menu, setMenu] = useState(false);
+  const [scale, setScale] = useState<"price" | "mcap">("price");
   const [data, setData] = useState<PoolDetail | null>(null);
+  const [trades, setTrades] = useState<Trade[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [book, setBook] = useState<Pool[]>([]);
+  const [query, setQuery] = useState("");
+  const [chainFilter, setChainFilter] = useState<ChainId | "all">("all");
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [stars, setStars] = useState<string[]>([]);
+  const [collapsed, setCollapsed] = useState(false);
+  const [tab, setTab] = useState<BottomTab>("farmers");
+  const [bottom, setBottom] = useState(176);
+  const [now, setNow] = useState(0);
+  const [clock, setClock] = useState("");
+  const [refreshed, setRefreshed] = useState("");
+  const [side, setSide] = useState<"add" | "remove">("add");
+  const [amount, setAmount] = useState("1000");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const kick = window.setTimeout(() => {
+    const raw = window.localStorage.getItem("moverse.stars");
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        // localStorage is only available after mount.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setStars(parsed.filter((item) => typeof item === "string"));
+      }
+    } catch {
+      setStars([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    const tick = () => {
+      const label = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Bangkok",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).format(new Date());
+      setNow(Date.now());
+      setClock(`${label} UTC+7`);
+    };
+    const kick = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(kick);
+      window.clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    const load = () => {
+      void fetch("/api/pools", { cache: "no-store" })
+        .then((res) => res.json())
+        .then((json: { pools?: Pool[] }) => setBook(json.pools ?? []))
+        .catch(() => setBook([]));
+    };
+    const kick = window.setTimeout(load, 0);
+    const id = window.setInterval(load, 60_000);
+    return () => {
+      window.clearTimeout(kick);
+      window.clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    const load = () => {
       setError(null);
       void fetch(`/api/pool/${chain}/${address}?tf=${tf}`, { cache: "no-store" })
         .then(async (res) => {
           const json = (await res.json()) as PoolDetail & { error?: string };
           if (!res.ok) throw new Error(json.error || "Pool lookup failed");
           setData(json);
+          setTrades(json.trades);
+          if (json.scannedAt) {
+            setRefreshed(
+              new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Bangkok",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false,
+              }).format(new Date(json.scannedAt)),
+            );
+          }
         })
         .catch((err: unknown) => setError(err instanceof Error ? err.message : "Pool lookup failed"));
-    }, 0);
+    };
+    const kick = window.setTimeout(load, 0);
     return () => window.clearTimeout(kick);
   }, [chain, address, tf]);
 
-  const info = chainById(chain);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void fetch(`/api/pool/${chain}/${address}?part=trades`, { cache: "no-store" })
+        .then((res) => res.json())
+        .then((json: { trades?: Trade[] }) => {
+          if (json.trades) setTrades(json.trades);
+        })
+        .catch(() => undefined);
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [chain, address]);
+
   const pool = data?.pool;
+  const list = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return book.filter((row) => {
+      if (chainFilter !== "all" && row.chain !== chainFilter) return false;
+      if (starredOnly && !stars.includes(`${row.chain}:${row.address}`)) return false;
+      if (!needle) return true;
+      return [row.base.symbol, row.base.name, row.address, row.dexName, row.chain].join(" ").toLowerCase().includes(needle);
+    });
+  }, [book, chainFilter, query, starredOnly, stars]);
+
+  const trending = useMemo(
+    () => [...book].sort((a, b) => Math.abs(b.change24h ?? 0) - Math.abs(a.change24h ?? 0)).slice(0, 24),
+    [book],
+  );
+
+  function toggleStar(id: string) {
+    setStars((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      window.localStorage.setItem("moverse.stars", JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function openMatch() {
+    const hit = list[0];
+    if (hit) router.push(`/pool/${hit.chain}/${hit.address}`);
+  }
+
+  const liquidityHref = data?.links.find((link) => link.label === "Meteora" || link.label === "Raydium")?.href ?? pool?.url;
+  const dailyPerK =
+    pool?.estFee24h != null && pool.liquidityUsd != null && pool.liquidityUsd > 0
+      ? (pool.estFee24h / pool.liquidityUsd) * 1000
+      : null;
+  const typed = Number(amount.replace(/[$,\s]/g, ""));
+  const dailyForAmount =
+    dailyPerK != null && Number.isFinite(typed) ? (dailyPerK / 1000) * typed : null;
+  const modes = pool?.feeKind === "dlmm" ? ["Spot", "Curve", "Bid-Ask"] : ["Full range"];
+  const [mode, setMode] = useState("Spot");
+  const activeMode = modes.includes(mode) ? mode : modes[0];
 
   return (
-    <div className="min-h-full">
-      <NavBar section="pool" />
-      <main className="px-4 py-6 md:px-6">
-        <Link href="/explore" className="micro text-quiet hover:text-foreground">
-          Explore
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-auto">
+      <header className="flex h-10 shrink-0 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] bg-[#161616] px-3">
+        <Link href="/" aria-label="Moverse home" className="shrink-0">
+          <Wordmark />
         </Link>
-        {!pool && !error ? <p className="mt-8 text-quiet">Loading the pool…</p> : null}
-        {error ? <p className="mt-8 text-down">{error}</p> : null}
-        {pool ? (
-          <>
-            <header className="mt-4 flex flex-wrap items-end justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={40} />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-[28px] leading-none font-normal tracking-[-0.03em]">{pool.base.symbol}</h1>
-                    {info ? <span title={info.name}><ChainMark id={chain as ChainId} size={16} /></span> : null}
-                    <span className="micro text-quiet">{pool.dexName}</span>
-                  </div>
-                  <p className="mt-1 text-[13px] text-quiet">
-                    {pool.base.name} · {pool.base.symbol}/{pool.quote.symbol}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="nums text-[32px] leading-none tracking-[-0.04em]">{pool.priceUsd == null ? "n/a" : `$${trim(pool.priceUsd)}`}</p>
-                <p className="nums mt-1 text-[13px]">
-                  <span className={dir(pool.change1h)}>{pctChange(pool.change1h)} 1h</span>
-                  <span className="text-faint"> · </span>
-                  <span className={dir(pool.change24h)}>{pctChange(pool.change24h)} 24h</span>
-                </p>
-              </div>
-            </header>
+        <nav className="hidden items-center sm:flex">
+          <Link href="/explore" className="px-2 text-[13px] text-quiet hover:text-foreground">Explore</Link>
+        </nav>
+        <form
+          className="mx-auto hidden w-full max-w-md md:block"
+          onSubmit={(event) => {
+            event.preventDefault();
+            openMatch();
+          }}
+        >
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search pools or paste address"
+            aria-label="Search pools or paste address"
+            className="h-7 w-full rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#101010] px-3 text-[12px] outline-none placeholder:text-faint"
+          />
+        </form>
+        <Link href={liquidityHref || "/explore"} className="ml-auto inline-flex h-7 items-center bg-primary px-3 text-[12px] font-medium text-primary-foreground">
+          {side === "add" ? "Add liquidity" : "Remove liquidity"}
+        </Link>
+      </header>
 
-            <section className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
-              <div className="relative border-[0.5px] border-[#a7a79f4d] bg-panel p-3">
-                <CropMarks />
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="micro text-faint">Price</p>
-                  <div className="inline-flex bg-background p-0.5">
-                    {FRAMES.map((frame) => (
-                      <button
-                        key={frame}
-                        type="button"
-                        onClick={() => setTf(frame)}
-                        className={`h-7 px-2.5 text-[12px] font-medium tracking-[0.04em] uppercase ${tf === frame ? "bg-primary text-primary-foreground" : "text-quiet"}`}
-                      >
-                        {frame}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <CandleChart candles={data?.candles ?? []} />
-              </div>
-              <div className="relative border-[0.5px] border-[#a7a79f4d] bg-panel p-4">
-                <p className="micro text-faint">LP stats</p>
-                <dl className="mt-3 grid grid-cols-2 gap-3">
-                  <Stat label="TVL" value={usd(pool.liquidityUsd)} />
-                  <Stat label="Vol / liq" value={ratio(pool.volLiq)} />
-                  <Stat label="Vol 5m" value={usd(pool.volume5m)} />
-                  <Stat label="Vol 1h" value={usd(pool.volume1h)} />
-                  <Stat label="Vol 6h" value={usd(pool.volume6h)} />
-                  <Stat label="Vol 24h" value={usd(pool.volume24h)} />
-                  <Stat label="Fee" value={feeLabel(pool)} />
-                  <Stat label="DLMM variable" value={data?.feeVariablePct == null ? "n/a" : `${data.feeVariablePct}%`} />
-                  <Stat label="Est. fee 1h" value={usd(pool.estFee1h)} />
-                  <Stat label="Est. fee 24h" value={usd(pool.estFee24h)} />
-                  <Stat label="Fee APR" value={apr(pool)} />
-                  <Stat label="Farmers" value={data?.farmers == null ? "n/a" : String(data.farmers)} />
-                </dl>
-              </div>
-            </section>
+      <div className="flex h-7 shrink-0 items-center gap-3 overflow-hidden border-b-[0.5px] border-[#a7a79f4d] px-3">
+        <span className="micro shrink-0 text-faint">Trending</span>
+        <div className="flex min-w-0 gap-4 overflow-x-auto">
+          {trending.map((row) => (
+            <Link key={`${row.chain}:${row.address}`} href={`/pool/${row.chain}/${row.address}`} className="flex shrink-0 items-center gap-1.5">
+              <TokenLogo src={row.base.logo} symbol={row.base.symbol} size={14} />
+              <span className="text-[12px]">{row.base.symbol}</span>
+              <span className={cn("nums text-[12px]", dirClass(row.change24h))}>{pctChange(row.change24h)}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
 
-            <section className="mt-3 grid gap-3 lg:grid-cols-2">
-              <div className="border-[0.5px] border-[#a7a79f4d] p-4">
-                <p className="micro text-faint">Safety</p>
-                <dl className="mt-3 grid grid-cols-2 gap-3">
-                  <Stat label="Rug score" value={pool.rugScore == null ? "n/a" : String(Math.round(pool.rugScore))} />
-                  <Stat label="Mint / freeze" value={pool.mintAuth === "na" ? "n/a" : `${pool.mintAuth} / ${pool.freezeAuth}`} />
-                  <Stat label="Holders" value={data?.holderCount == null ? "n/a" : data.holderCount.toLocaleString()} />
-                  <Stat label="Top 10" value={pctOrNa(data?.top10Pct ?? null)} />
-                  <Stat label="Dev" value={pctOrNa(data?.devPct ?? null)} />
-                  <Stat label="LP locked" value={pctOrNa(data?.lpLockedPct ?? null)} />
-                </dl>
-                <ul className="mt-4 space-y-2">
-                  {(data?.risks.length ? data.risks : [{ name: "No risk list from the free feed", level: "info", description: "" }]).map((risk) => (
-                    <li key={risk.name} className="text-[13px] text-quiet">
-                      <span className="text-foreground">{risk.level}</span> · {risk.name}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="border-[0.5px] border-[#a7a79f4d] p-4">
-                <p className="micro text-faint">Recent trades</p>
-                {data?.trades.length ? (
-                  <ul className="mt-3 divide-y divide-[#a7a79f4d]">
-                    {data.trades.map((trade, index) => (
-                      <TradeRow key={`${trade.tx}-${trade.time}-${index}`} trade={trade} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-[13px] text-quiet">n/a</p>
-                )}
-              </div>
-            </section>
-
-            <section className="mt-3 border-[0.5px] border-[#a7a79f4d] p-4">
-              <p className="micro text-faint">Pool</p>
-              <p className="nums mt-2 break-all text-[13px]">{pool.address}</p>
-              <p className="mt-1 text-[13px] text-quiet">
-                Created {pool.createdAt ? new Date(pool.createdAt).toLocaleString() : "n/a"}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {data?.links.map((link) => (
-                  <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="text-[13px] text-foreground underline decoration-[#a7a79f4d] underline-offset-4">
-                    {link.label}
-                  </a>
+      <div className="flex min-h-0 flex-1 max-lg:block">
+        <aside className={cn("flex w-[260px] shrink-0 flex-col border-r-[0.5px] border-[#a7a79f4d] bg-[#101010] max-lg:w-full max-lg:border-r-0 max-lg:border-b-[0.5px]", collapsed && "lg:w-10")}>
+          <div className="flex h-8 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
+            <button type="button" className={cn("text-[12px]", !starredOnly ? "text-foreground" : "text-faint")} onClick={() => setStarredOnly(false)}>All</button>
+            <button type="button" className={cn("text-[12px]", starredOnly ? "text-foreground" : "text-faint")} onClick={() => setStarredOnly(true)}>Starred</button>
+            <button type="button" className="ml-auto text-[11px] text-faint" onClick={() => setCollapsed((value) => !value)} aria-label="Collapse watchlist">
+              {collapsed ? ">" : "<"}
+            </button>
+          </div>
+          {!collapsed ? (
+            <>
+              <div className="flex gap-1 overflow-x-auto px-2 py-1.5">
+                <Chip on={chainFilter === "all"} label="All" onClick={() => setChainFilter("all")} />
+                {CHAINS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.name}
+                    aria-label={item.name}
+                    onClick={() => setChainFilter(item.id)}
+                    className={cn("grid h-6 w-6 shrink-0 place-items-center border-[0.5px]", chainFilter === item.id ? "border-primary" : "border-[#a7a79f4d]")}
+                  >
+                    <ChainMark id={item.id} size={14} />
+                  </button>
                 ))}
               </div>
-            </section>
-          </>
-        ) : null}
-      </main>
-    </div>
-  );
-}
+              <div className="grid grid-cols-[1fr_72px_52px] px-2 pb-1 text-faint">
+                <span className="micro">Pool</span>
+                <span className="micro text-right">Price</span>
+                <span className="micro text-right">24h</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-48">
+                {list.length === 0 ? <p className="px-3 py-6 text-center text-[12px] text-faint">No pools match.</p> : null}
+                {list.map((row) => {
+                  const active = row.chain === chain && row.address === address;
+                  const id = `${row.chain}:${row.address}`;
+                  return (
+                    <div
+                      key={id}
+                      className={cn("grid cursor-pointer grid-cols-[1fr_72px_52px] items-center gap-1 px-2 py-1 hover:bg-[#161616]", active && "bg-[#1c1c1c]")}
+                      onClick={() => router.push(`/pool/${row.chain}/${row.address}`)}
+                    >
+                      <div className="flex min-w-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={stars.includes(id) ? "Unstar pool" : "Star pool"}
+                          className={stars.includes(id) ? "text-brand" : "text-faint"}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleStar(id);
+                          }}
+                        >
+                          <Star size={11} fill={stars.includes(id) ? "currentColor" : "none"} />
+                        </button>
+                        <TokenLogo src={row.base.logo} symbol={row.base.symbol} size={14} />
+                        <span className="truncate text-[12px]">{row.base.symbol}</span>
+                        <Shield size={11} className={rugClass(row.rugLevel)} />
+                      </div>
+                      <span className="nums text-right text-[11px]">{price(row.priceUsd)}</span>
+                      <span className={cn("nums text-right text-[11px]", dirClass(row.change24h))}>{pctChange(row.change24h)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+        </aside>
 
-function CandleChart({ candles }: { candles: Candle[] }) {
-  if (candles.length < 2) return <p className="py-16 text-center text-[13px] text-quiet">n/a</p>;
-  const width = 640;
-  const height = 280;
-  const highs = candles.map((candle) => candle.h);
-  const lows = candles.map((candle) => candle.l);
-  const max = Math.max(...highs);
-  const min = Math.min(...lows);
-  const span = max - min || 1;
-  const slot = width / candles.length;
-  const y = (price: number) => 16 + ((max - price) / span) * (height - 32);
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-[280px] w-full">
-      {candles.map((candle, index) => {
-        const up = candle.c >= candle.o;
-        const color = up ? "#70d6af" : "#e8695e";
-        const x = index * slot + slot / 2;
-        return (
-          <g key={`${candle.t}-${index}`}>
-            <line x1={x} x2={x} y1={y(candle.h)} y2={y(candle.l)} stroke={color} strokeWidth="1" />
-            <rect
-              x={x - Math.max(1, slot * 0.28)}
-              y={y(Math.max(candle.o, candle.c))}
-              width={Math.max(2, slot * 0.56)}
-              height={Math.max(1, Math.abs(y(candle.o) - y(candle.c)))}
-              fill={color}
+        <section className="flex min-w-0 flex-1 flex-col max-lg:min-h-[640px]">
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-3">
+            <button type="button" className={stars.includes(`${chain}:${address}`) ? "text-brand" : "text-faint"} aria-label="Star this pool" onClick={() => toggleStar(`${chain}:${address}`)}>
+              <Star size={13} fill={stars.includes(`${chain}:${address}`) ? "currentColor" : "none"} />
+            </button>
+            {pool ? <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={16} /> : null}
+            <span className="text-[13px]">{pool ? `${pool.base.symbol}/${pool.quote.symbol}` : "—"}</span>
+            <button
+              type="button"
+              className="nums text-[11px] text-quiet"
+              onClick={() => {
+                void navigator.clipboard.writeText(address);
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1200);
+              }}
+            >
+              {copied ? "Copied" : short(address)}
+            </button>
+            {data?.links.slice(0, 2).map((link) => (
+              <a key={link.href} href={link.href} target="_blank" rel="noreferrer" aria-label={link.label} title={link.label} className="text-quiet hover:text-foreground">
+                <ExternalLink size={12} />
+              </a>
+            ))}
+            {pool && chainById(chain) ? (
+              <span className="ml-auto flex items-center gap-1">
+                <ChainMark id={chain as ChainId} size={14} />
+                <span className="micro text-quiet">{pool.dexName}</span>
+              </span>
+            ) : null}
+          </div>
+          <div className="grid shrink-0 grid-cols-4 border-b-[0.5px] border-[#a7a79f4d] md:grid-cols-8">
+            <Cell label="1h change" value={pool ? pctChange(pool.change1h) : "—"} className={pool ? dirClass(pool.change1h) : ""} />
+            <Cell label="24h change" value={pool ? pctChange(pool.change24h) : "—"} className={pool ? dirClass(pool.change24h) : ""} />
+            <Cell label="24h volume" value={usd(pool?.volume24h ?? null)} />
+            <Cell label="TVL" value={usd(pool?.liquidityUsd ?? null)} />
+            <Cell label="Fee tier" value={pool ? feeLabel(pool) : "—"} />
+            <Cell label="Est. APR" value={apr(pool)} />
+            <Cell label="Vol/TVL" value={ratio(pool?.volLiq ?? null)} />
+            <Cell label="Market cap" value={usd(pool?.marketCapUsd ?? null)} />
+          </div>
+          <div className="flex h-8 shrink-0 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
+            <div className="relative">
+              <button type="button" className="h-6 border-[0.5px] border-[#a7a79f4d] px-2 text-[12px]" onClick={() => setMenu((value) => !value)} aria-expanded={menu}>
+                {tf}
+              </button>
+              {menu ? (
+                <div className="absolute top-7 left-0 z-30 w-36 border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] py-1">
+                  {INTERVALS.map((group) => (
+                    <div key={group.group}>
+                      <p className="micro px-2 py-1 text-faint">{group.group}</p>
+                      {group.items.map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          className={cn("block w-full px-2 py-1 text-left text-[12px]", tf === item ? "bg-[#303030] text-foreground" : "text-quiet")}
+                          onClick={() => {
+                            setTf(item);
+                            setMenu(false);
+                          }}
+                        >
+                          {item === "1m" ? "1 minute" : item === "5m" ? "5 minutes" : item === "15m" ? "15 minutes" : item === "1h" ? "1 hour" : item === "4h" ? "4 hours" : "1 day"}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div className="ml-auto inline-flex border-[0.5px] border-[#a7a79f4d]">
+              <button type="button" className={cn("h-6 px-2 text-[12px]", scale === "price" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setScale("price")}>Price</button>
+              <button type="button" className={cn("h-6 px-2 text-[12px]", scale === "mcap" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setScale("mcap")}>MCap</button>
+            </div>
+          </div>
+          <div className="relative min-h-[240px] flex-1">
+            {error ? <p className="p-4 text-[13px] text-down">{error}</p> : null}
+            {!data && !error ? <p className="p-4 text-[13px] text-quiet">Loading the pool…</p> : null}
+            {scale === "mcap" ? (
+              <p className="grid h-full place-items-center text-[13px] text-faint">n/a — the public candle feed is price, not market cap.</p>
+            ) : (
+              <CandlePane candles={data?.candles ?? []} />
+            )}
+          </div>
+          <div className="flex h-7 shrink-0 items-center gap-2 border-t-[0.5px] border-[#a7a79f4d] px-2">
+            {["1D", "5D", "1M"].map((label) => (
+              <span key={label} className="text-[11px] text-faint">{label}</span>
+            ))}
+            <span className="ml-auto nums text-[11px] text-quiet">{clock}</span>
+          </div>
+          <div className="flex shrink-0 flex-col border-t-[0.5px] border-[#a7a79f4d]" style={{ height: bottom }}>
+            <button
+              type="button"
+              aria-label="Resize lower panel"
+              className="h-1.5 cursor-row-resize bg-[#161616]"
+              onMouseDown={(event) => {
+                const startY = event.clientY;
+                const startH = bottom;
+                const move = (ev: MouseEvent) => setBottom(Math.min(360, Math.max(96, startH + (startY - ev.clientY))));
+                const up = () => {
+                  window.removeEventListener("mousemove", move);
+                  window.removeEventListener("mouseup", up);
+                };
+                window.addEventListener("mousemove", move);
+                window.addEventListener("mouseup", up);
+              }}
             />
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+            <div className="flex h-7 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3">
+              {(["farmers", "holders", "safety", "info"] as const).map((item) => (
+                <button key={item} type="button" onClick={() => setTab(item)} className={cn("micro", tab === item ? "text-foreground" : "text-faint")}>
+                  {item === "info" ? "Pool info" : item}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <BottomPane tab={tab} data={data} />
+            </div>
+          </div>
+        </section>
 
-function TradeRow({ trade }: { trade: Trade }) {
-  return (
-    <li className="flex items-center justify-between gap-3 py-2 text-[12px]">
-      <span className={trade.side === "buy" ? "text-up" : trade.side === "sell" ? "text-down" : "text-quiet"}>{trade.side}</span>
-      <span className="nums">{usd(trade.usd)}</span>
-      <span className="nums text-quiet">{trade.wallet ? `${trade.wallet.slice(0, 4)}…${trade.wallet.slice(-4)}` : "n/a"}</span>
-    </li>
-  );
-}
+        <aside className="flex w-[260px] shrink-0 flex-col border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-t-[0.5px] max-lg:border-l-0">
+          <div className="flex h-8 items-center border-b-[0.5px] border-[#a7a79f4d] px-2">
+            <span className="micro text-foreground">Trades</span>
+          </div>
+          <div className="grid grid-cols-[1fr_64px_72px_36px] px-2 py-1 text-faint">
+            <span className="micro">Price</span>
+            <span className="micro text-right">Size</span>
+            <span className="micro text-right">Maker</span>
+            <span className="micro text-right">Age</span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-64">
+            {trades.length === 0 ? <p className="py-8 text-center text-[12px] text-faint">n/a</p> : null}
+            {trades.map((trade, index) => {
+              const max = Math.max(...trades.map((row) => row.usd ?? 0), 1);
+              const width = Math.max(6, ((trade.usd ?? 0) / max) * 100);
+              const buy = trade.side === "buy";
+              return (
+                <div key={`${trade.tx}-${trade.time}-${index}`} className="relative grid grid-cols-[1fr_64px_72px_36px] px-2 py-[3px] text-[11px]">
+                  <span className="absolute inset-y-0 left-0" style={{ width: `${width}%`, background: buy ? "rgba(112,214,175,0.16)" : "rgba(232,105,94,0.16)" }} />
+                  <span className={cn("nums relative", buy ? "text-up" : "text-down")}>{price(trade.price)}</span>
+                  <span className="nums relative text-right">{trade.size == null ? "—" : compact(trade.size)}</span>
+                  <span className="nums relative text-right text-quiet">{trade.wallet ? short(trade.wallet) : "—"}</span>
+                  <span className="nums relative text-right text-faint">{ageLabel(trade.time, now)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="micro text-faint">{label}</dt>
-      <dd className="nums mt-1 text-[14px]">{value}</dd>
+        <aside className="flex w-[300px] shrink-0 flex-col border-l-[0.5px] border-[#a7a79f4d] bg-[#101010] max-lg:w-full max-lg:border-t-[0.5px] max-lg:border-l-0">
+          <div className="grid grid-cols-2 border-b-[0.5px] border-[#a7a79f4d]">
+            <button type="button" className={cn("h-9 text-[13px]", side === "add" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setSide("add")}>Add</button>
+            <button type="button" className={cn("h-9 text-[13px]", side === "remove" ? "bg-[#e8695e] text-[#1c1c1c]" : "text-quiet")} onClick={() => setSide("remove")}>Remove</button>
+          </div>
+          <div className="flex gap-1 border-b-[0.5px] border-[#a7a79f4d] px-2 py-1.5">
+            {modes.map((item) => (
+              <button key={item} type="button" onClick={() => setMode(item)} className={cn("h-6 px-2 text-[11px]", activeMode === item ? "bg-[#303030] text-foreground" : "text-faint")}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-2 p-3">
+            <label className="block text-[12px] text-quiet">
+              {side === "add" ? "Deposit" : "Withdraw"} USD
+              <input
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                className="mt-1 h-9 w-full border-[0.5px] border-[#a7a79f4d] bg-[#161616] px-2 text-[13px] outline-none"
+              />
+            </label>
+            <div className="flex gap-1">
+              {["100", "500", "1000", "Max"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="h-6 flex-1 border-[0.5px] border-[#a7a79f4d] text-[11px] text-quiet"
+                  onClick={() => setAmount(preset === "Max" ? String(Math.round(pool?.liquidityUsd ?? 0)) : preset)}
+                >
+                  {preset === "1000" ? "1,000" : preset}
+                </button>
+              ))}
+            </div>
+            <a href={liquidityHref || pool?.url || "/explore"} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center bg-primary text-[13px] font-medium text-primary-foreground">
+              {side === "add" ? "Add on DEX" : "Remove on DEX"}
+            </a>
+            <Info label="Fee tier" value={pool ? feeLabel(pool) : "—"} />
+            <Info label="Est. daily fees / $1K" value={dailyPerK == null ? "—" : usd(dailyPerK)} />
+            <Info label="Est. daily at amount" value={dailyForAmount == null ? "—" : usd(dailyForAmount)} />
+            <Info label="Est. APR" value={apr(pool)} />
+            <Info label="Bin step" value={data?.binStep == null ? "n/a" : String(data.binStep)} />
+            <Info label="Route" value={pool?.dexName ?? "—"} />
+            <div className="border-[0.5px] border-[#e8695e]/50 bg-[#e8695e]/10 p-2">
+              <p className="text-[12px] text-down">{data?.risks.length ?? 0} risks</p>
+              <ul className="mt-1 space-y-1">
+                {(data?.risks.length ? data.risks : []).map((risk) => (
+                  <li key={risk.name} className="text-[11px] text-quiet">{risk.level}: {risk.name}</li>
+                ))}
+                {!data?.risks.length ? <li className="text-[11px] text-faint">No risk list from the free feed.</li> : null}
+              </ul>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer className="flex h-6 shrink-0 items-center gap-4 border-t-[0.5px] border-[#a7a79f4d] px-3">
+        <span className="flex items-center gap-1 text-[11px] text-quiet"><i className="size-1.5 rounded-full bg-up" /> Data</span>
+        <span className="flex items-center gap-1 text-[11px] text-quiet"><i className="size-1.5 rounded-full bg-up" /> Scanner</span>
+        <span className="nums text-[11px] text-faint">{refreshed ? `Updated ${refreshed}` : "—"}</span>
+        <Link href="/explore" className="ml-auto text-[11px] text-quiet">Explore</Link>
+        <a href="https://dexscreener.com" className="text-[11px] text-quiet" target="_blank" rel="noreferrer">DexScreener</a>
+      </footer>
     </div>
   );
 }
 
-function apr(pool: Pool) {
-  if (pool.estFee24h == null || pool.liquidityUsd == null || pool.liquidityUsd <= 0) return "n/a";
-  return `${((pool.estFee24h / pool.liquidityUsd) * 365 * 100).toFixed(0)}%`;
+function BottomPane({ tab, data }: { tab: BottomTab; data: PoolDetail | null }) {
+  if (!data) return <p className="grid h-full place-items-center text-[12px] text-faint">Loading…</p>;
+  const pool = data.pool;
+  if (tab === "farmers") {
+    return (
+      <div className="grid h-full place-items-center px-4 text-center">
+        <div>
+          <p className="nums text-[28px]">{data.farmers == null ? "n/a" : data.farmers.toLocaleString()}</p>
+          <p className="mt-1 max-w-sm text-[12px] text-faint">
+            {pool.feeKind === "dlmm"
+              ? "Distinct wallets with a Meteora DLMM position on this pair."
+              : "No free per-pool farmer count for this DEX. DLMM pools are counted on Solana."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (tab === "holders") {
+    return (
+      <div className="px-3 py-2">
+        <p className="text-[12px] text-quiet">Holders {data.holderCount == null ? "n/a" : data.holderCount.toLocaleString()} · Top 10 {pctOr(data.top10Pct)} · Dev {pctOr(data.devPct)}</p>
+        {data.topHolders.length === 0 ? <p className="py-6 text-center text-[12px] text-faint">No holder list from the free feed.</p> : null}
+        <ul>
+          {data.topHolders.map((holder) => (
+            <li key={holder.address} className="flex justify-between gap-3 py-1 text-[12px]">
+              <span className="nums text-quiet">{short(holder.address)}</span>
+              <span className="nums">{pctOr(holder.pct)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  if (tab === "safety") {
+    return (
+      <div className="grid gap-2 px-3 py-2 text-[12px] sm:grid-cols-2">
+        <p>Rug score <span className="nums">{pool.rugScore == null ? "n/a" : Math.round(pool.rugScore)}</span></p>
+        <p>Mint / freeze <span className="nums">{pool.mintAuth === "na" ? "n/a" : `${pool.mintAuth} / ${pool.freezeAuth}`}</span></p>
+        <p>LP locked <span className="nums">{pctOr(data.lpLockedPct)}</span></p>
+        <ul className="sm:col-span-2">
+          {(data.risks.length ? data.risks : []).map((risk) => (
+            <li key={risk.name} className="text-quiet">{risk.level}: {risk.name}</li>
+          ))}
+          {!data.risks.length ? <li className="text-faint">No RugCheck or GoPlus risk list.</li> : null}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 px-3 py-2 text-[12px]">
+      <p className="nums break-all">{pool.address}</p>
+      <p className="text-quiet">Created {pool.createdAt ? new Date(pool.createdAt).toUTCString() : "n/a"}</p>
+      <p className="text-quiet">Fee {feeLabel(pool)}{data.feeVariablePct == null ? "" : ` · variable ${data.feeVariablePct}%`}</p>
+      <p className="text-quiet">DEX {pool.dexName} · {pool.chain}</p>
+      <div className="flex flex-wrap gap-3 pt-1">
+        {data.links.map((link) => (
+          <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="text-foreground underline decoration-[#a7a79f4d] underline-offset-2">{link.label}</a>
+        ))}
+      </div>
+    </div>
+  );
 }
 
-function pctOrNa(value: number | null) {
-  if (value == null || !Number.isFinite(value)) return "n/a";
-  return `${value.toFixed(1)}%`;
+function CandlePane({ candles }: { candles: Candle[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const chart: IChartApi = createChart(node, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: "#101010" },
+        textColor: "#85857a",
+        fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { color: "rgba(167,167,159,0.12)" },
+        horzLines: { color: "rgba(167,167,159,0.12)" },
+      },
+      rightPriceScale: { borderColor: "rgba(167,167,159,0.25)" },
+      timeScale: { borderColor: "rgba(167,167,159,0.25)", timeVisible: true, secondsVisible: false },
+    });
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: "#70d6af",
+      downColor: "#e8695e",
+      borderVisible: false,
+      wickUpColor: "#70d6af",
+      wickDownColor: "#e8695e",
+    });
+    const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "right" }, 1);
+    const rows = candles.map((candle) => ({
+      time: (candle.t > 1e12 ? Math.floor(candle.t / 1000) : candle.t) as UTCTimestamp,
+      open: candle.o,
+      high: candle.h,
+      low: candle.l,
+      close: candle.c,
+      volume: candle.v,
+    }));
+    series.setData(rows.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+    volume.setData(rows.map((row) => ({
+      time: row.time,
+      value: row.volume,
+      color: row.close >= row.open ? "rgba(112,214,175,0.5)" : "rgba(232,105,94,0.5)",
+    })));
+    const panes = chart.panes();
+    if (panes[1]) panes[1].setHeight(72);
+    chart.timeScale().fitContent();
+    return () => chart.remove();
+  }, [candles]);
+  if (candles.length < 2) return <p className="grid h-full place-items-center text-[13px] text-faint">n/a</p>;
+  return <div ref={ref} className="h-full w-full" />;
 }
 
-function trim(value: number) {
+function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("h-6 px-2 text-[11px]", on ? "bg-primary text-primary-foreground" : "text-quiet")}>
+      {label}
+    </button>
+  );
+}
+
+function Cell({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="border-r-[0.5px] border-[#a7a79f4d] px-2 py-1">
+      <p className="micro text-faint">{label}</p>
+      <p className={cn("nums text-[12px]", className)}>{value}</p>
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-[12px]">
+      <span className="text-quiet">{label}</span>
+      <span className="nums text-right">{value}</span>
+    </div>
+  );
+}
+
+function rugClass(level: RugLevel) {
+  if (level === "good") return "text-up";
+  if (level === "warn") return "text-brand";
+  if (level === "danger") return "text-down";
+  return "text-faint";
+}
+
+function dirClass(value: number | null) {
+  if (value == null || value === 0) return "text-quiet";
+  return value > 0 ? "text-up" : "text-down";
+}
+
+function price(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (value >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (value >= 1) return value.toFixed(2);
   if (value >= 0.01) return value.toFixed(4);
   return value.toPrecision(3);
 }
 
-function dir(value: number | null) {
-  if (value == null || value === 0) return "text-quiet";
-  return value > 0 ? "text-up" : "text-down";
+function short(value: string) {
+  if (value.length < 12) return value;
+  return `${value.slice(0, 4)}…${value.slice(-4)}`;
+}
+
+function compact(value: number) {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(2)}K`;
+  if (value >= 1) return value.toFixed(2);
+  return value.toPrecision(2);
+}
+
+function ageLabel(iso: string, now: number) {
+  const then = Date.parse(iso);
+  if (!then || now <= 0) return "—";
+  const seconds = Math.max(0, (now - then) / 1000);
+  if (seconds < 60) return `${Math.floor(seconds)}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  return `${Math.floor(seconds / 86400)}d`;
+}
+
+function apr(pool: Pool | undefined) {
+  if (!pool || pool.estFee24h == null || pool.liquidityUsd == null || pool.liquidityUsd <= 0) return "—";
+  return `${((pool.estFee24h / pool.liquidityUsd) * 365 * 100).toFixed(0)}%`;
+}
+
+function pctOr(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  return `${value.toFixed(1)}%`;
 }
