@@ -39,11 +39,31 @@ export function Filters({
           aria-label="Search token or mint"
           autoComplete="off"
           spellCheck={false}
-          className="h-10 rounded-none border-[0.5px] border-[#a7a79f4d] bg-transparent text-foreground placeholder:text-faint"
+          className="h-10 rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] px-4 text-foreground placeholder:text-faint"
         />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-1 inline-flex bg-panel-2 p-0.5" role="tablist" aria-label="Pool view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!filters.passesOnly}
+            onClick={() => patch({ passesOnly: false })}
+            className={tabClass(!filters.passesOnly)}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filters.passesOnly}
+            onClick={() => patch({ passesOnly: true })}
+            className={tabClass(filters.passesOnly)}
+          >
+            Passes
+          </button>
+        </div>
         <Criterion
           label={`Age < ${trimNum(filters.maxAgeH)}h`}
           on={filters.ageOn}
@@ -121,14 +141,6 @@ export function Filters({
         </button>
         <button
           type="button"
-          aria-pressed={filters.passesOnly}
-          onClick={() => patch({ passesOnly: !filters.passesOnly })}
-          className={pillClass(filters.passesOnly)}
-        >
-          Passes only
-        </button>
-        <button
-          type="button"
           onClick={() => onChange({ ...defaultFilters, query: filters.query })}
           className="micro h-8 px-2 text-faint hover:text-foreground"
         >
@@ -162,17 +174,24 @@ export function Filters({
   );
 }
 
+function tabClass(on: boolean) {
+  return cn(
+    "h-7 px-3 text-[12px] font-medium tracking-[0.04em] uppercase",
+    on ? "bg-primary text-primary-foreground" : "text-quiet hover:text-foreground",
+  );
+}
+
 function pillClass(on: boolean) {
   return cn(
-    "micro inline-flex h-8 items-center rounded-full border-[0.5px] px-3",
-    on ? "border-[#a7a79f4d] bg-panel-2 text-foreground" : "border-transparent text-faint hover:text-quiet",
+    "micro inline-flex h-7 items-center rounded-full border-[0.5px] px-2.5",
+    on ? "border-[#f5c518]/60 text-foreground" : "border-transparent text-faint hover:text-quiet",
   );
 }
 
 function dexClass(on: boolean) {
   return cn(
-    "micro inline-flex h-8 items-center rounded-full border-[0.5px] px-3",
-    on ? "border-foreground bg-foreground text-primary-foreground" : "border-[#a7a79f4d] text-quiet hover:text-foreground",
+    "micro inline-flex h-7 items-center rounded-full border-[0.5px] px-2.5",
+    on ? "border-primary bg-primary text-primary-foreground" : "border-[#a7a79f4d] text-quiet hover:text-foreground",
   );
 }
 
@@ -243,7 +262,7 @@ function NumField({
             onClick={() => onChange(preset)}
             className={cn(
               "micro h-7 rounded-full border-[0.5px] px-2",
-              preset === value ? "border-foreground text-foreground" : "border-[#a7a79f4d] text-quiet hover:text-foreground",
+              preset === value ? "border-primary bg-primary text-primary-foreground" : "border-[#a7a79f4d] text-quiet hover:text-foreground",
             )}
           >
             {formatPreset(preset)}

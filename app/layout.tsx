@@ -1,19 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter_Tight } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const sans = Inter_Tight({
   subsets: ["latin"],
+  variable: "--font-inter-tight",
+  weight: ["400", "500"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const mono = Geist_Mono({
   subsets: ["latin"],
+  variable: "--font-geist-mono",
 });
 
 export const metadata: Metadata = {
-  title: "RAKE · Solana LP monitor",
+  title: "Moverse · Solana LP monitor",
   description:
     "Personal scanner for new Solana pools that look like high-fee LP opportunities. Public market data only.",
 };
@@ -26,10 +27,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
-    >
+    <html lang="en" className={`${sans.variable} ${mono.variable} dark h-full antialiased`}>
       <body className="min-h-full overflow-x-hidden bg-background text-foreground">{children}</body>
     </html>
   );

@@ -8,7 +8,7 @@ import type {
 } from "@/lib/types";
 
 const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-const UA = "RakeLPMonitor/1.0";
+const UA = "MoverseLP/1.0";
 const TTL_MS = 45_000;
 const FRESH_MIN_MS = 15_000;
 const CHAIN_TTL_MS = 10 * 60_000;

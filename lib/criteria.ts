@@ -146,7 +146,7 @@ export const DEXES: { id: DexGroup; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 
-const STORAGE_KEY = "rake.filters.v1";
+const STORAGE_KEY = "moverse.filters.v1";
 
 export function loadFilters(): Filters {
   if (typeof window === "undefined") return defaultFilters;

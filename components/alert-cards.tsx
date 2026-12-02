@@ -5,7 +5,7 @@ import type { Pool } from "@/lib/types";
 
 export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
   return (
-    <section className="mt-10">
+    <section className="mt-8">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="micro text-quiet">Clearing every filter · {pools.length}</h2>
       </div>
@@ -26,7 +26,7 @@ export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
             <article key={pool.address} className="relative bg-panel">
               <span className="absolute inset-x-0 top-0 h-0.5 bg-up" />
               <CropMarks />
-              <div className="px-4 pt-5 pb-4">
+              <div className="px-4 pt-4 pb-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={36} />
@@ -43,7 +43,7 @@ export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
                   </div>
                 </div>
 
-                <p className="nums mt-5 text-[40px] leading-none tracking-[-0.045em] text-up">{ratio(pool.volLiq)}</p>
+                <p className="nums mt-4 text-[36px] leading-none tracking-[-0.045em] text-up">{ratio(pool.volLiq)}</p>
                 <p className="micro mt-2 text-faint">Vol / liq</p>
 
                 <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">

@@ -1,4 +1,4 @@
-# RAKE
+# Moverse
 
 Personal Solana LP scanner. It watches new and trending pools and marks the ones that look like high-fee liquidity opportunities.
 

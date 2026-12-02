@@ -57,7 +57,7 @@ export function Dashboard() {
 
   useEffect(() => {
     const stored = loadFilters();
-    const alerts = window.localStorage.getItem("rake.alerts") === "1";
+    const alerts = window.localStorage.getItem("moverse.alerts") === "1";
     const perm: NotificationPermission | "unsupported" =
       typeof Notification === "undefined" ? "unsupported" : Notification.permission;
     // Preferences live in localStorage, which the server render cannot see.
@@ -131,7 +131,7 @@ export function Dashboard() {
 
   async function onAlerts(next: boolean) {
     setAlertsOn(next);
-    window.localStorage.setItem("rake.alerts", next ? "1" : "0");
+    window.localStorage.setItem("moverse.alerts", next ? "1" : "0");
     if (!next) return;
     primeAudio();
     if (typeof Notification === "undefined") {
@@ -199,7 +199,7 @@ export function Dashboard() {
             <button
               type="button"
               onClick={() => void load(true)}
-              className="mt-6 h-10 bg-foreground px-4 text-sm text-primary-foreground"
+              className="mt-6 h-10 bg-primary px-4 text-sm font-medium text-primary-foreground"
             >
               Scan again
             </button>
@@ -263,7 +263,7 @@ function Sources({
   ] as const;
   return (
     <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t-[0.5px] border-[#a7a79f4d] pt-4">
-      <p className="micro text-faint">Rake · no API keys · {Math.max(1, Math.round(durationMs / 100) / 10)}s scan</p>
+      <p className="micro text-faint">Moverse · no API keys · {Math.max(1, Math.round(durationMs / 100) / 10)}s scan</p>
       <ul className="flex flex-wrap gap-4">
         {items.map(([name, ok]) => (
           <li key={name} className="flex items-center gap-2">
