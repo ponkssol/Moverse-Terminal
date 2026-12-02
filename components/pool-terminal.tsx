@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChainMark } from "@/components/chain-mark";
 import { DlmmForm } from "@/components/dlmm-form";
 import { DlmmLeft } from "@/components/dlmm-left";
+import { PoolSide } from "@/components/pool-side";
 import { Wordmark } from "@/components/mark";
 import { TokenLogo } from "@/components/token-logo";
 import { CHAINS, chainById, type ChainId } from "@/lib/chains";
@@ -34,7 +35,7 @@ const INTERVALS = [
 ] as const;
 
 type Frame = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
-type BottomTab = "positions" | "limits" | "history" | "farmers" | "holders" | "safety";
+type BottomTab = "positions" | "limits" | "history" | "trades" | "farmers" | "holders" | "safety";
 
 export function PoolTerminal({ chain, address }: { chain: string; address: string }) {
   const router = useRouter();
@@ -406,46 +407,19 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
               }}
             />
             <div className="flex h-7 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3">
-              {(["positions", "limits", "history", "farmers", "holders", "safety"] as const).map((item) => (
+              {(["positions", "limits", "history", "trades", "farmers", "holders", "safety"] as const).map((item) => (
                 <button key={item} type="button" onClick={() => setTab(item)} className={cn("micro", tab === item ? "text-foreground" : "text-faint")}>
-                  {item === "positions" ? "Positions" : item === "limits" ? "Limit orders" : item === "history" ? "History" : item}
+                  {item === "positions" ? "Positions" : item === "limits" ? "Limit orders" : item === "history" ? "History" : item === "trades" ? "Trades" : item}
                 </button>
               ))}
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
-              <BottomPane tab={tab} data={data} />
+              <BottomPane tab={tab} data={data} trades={trades} now={now} />
             </div>
           </div>
         </section>
 
-        <aside className="flex w-[260px] shrink-0 flex-col border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-t-[0.5px] max-lg:border-l-0">
-          <div className="flex h-8 items-center border-b-[0.5px] border-[#a7a79f4d] px-2">
-            <span className="micro text-foreground">Trades</span>
-          </div>
-          <div className="grid grid-cols-[1fr_64px_72px_36px] px-2 py-1 text-faint">
-            <span className="micro">Price</span>
-            <span className="micro text-right">Size</span>
-            <span className="micro text-right">Maker</span>
-            <span className="micro text-right">Age</span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-64">
-            {trades.length === 0 ? <p className="py-8 text-center text-[12px] text-faint">n/a</p> : null}
-            {trades.map((trade, index) => {
-              const max = Math.max(...trades.map((row) => row.usd ?? 0), 1);
-              const width = Math.max(6, ((trade.usd ?? 0) / max) * 100);
-              const buy = trade.side === "buy";
-              return (
-                <div key={`${trade.tx}-${trade.time}-${index}`} className="relative grid grid-cols-[1fr_64px_72px_36px] px-2 py-[3px] text-[11px]">
-                  <span className="absolute inset-y-0 left-0" style={{ width: `${width}%`, background: buy ? "rgba(112,214,175,0.16)" : "rgba(232,105,94,0.16)" }} />
-                  <span className={cn("nums relative", buy ? "text-up" : "text-down")}>{price(trade.price)}</span>
-                  <span className="nums relative text-right">{trade.size == null ? "—" : compact(trade.size)}</span>
-                  <span className="nums relative text-right text-quiet">{trade.wallet ? short(trade.wallet) : "—"}</span>
-                  <span className="nums relative text-right text-faint">{ageLabel(trade.time, now)}</span>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
+        <PoolSide chain={chain} address={address} mint={data?.meteora?.tokenX?.address || pool?.base.mint || null} />
 
         <DlmmForm data={data} onRange={reportRange} />
       </div>
@@ -461,7 +435,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
   );
 }
 
-function BottomPane({ tab, data }: { tab: BottomTab; data: PoolDetail | null }) {
+function BottomPane({ tab, data, trades, now }: { tab: BottomTab; data: PoolDetail | null; trades: Trade[]; now: number }) {
   const [history, setHistory] = useState<"positions" | "limits">("positions");
   if (!data) return <p className="grid h-full place-items-center text-[12px] text-faint">Loading…</p>;
   const pool = data.pool;
@@ -486,6 +460,27 @@ function BottomPane({ tab, data }: { tab: BottomTab; data: PoolDetail | null }) 
           <button type="button" className={history === "limits" ? "text-foreground" : "text-faint"} onClick={() => setHistory("limits")}>Limit orders</button>
         </div>
         <p className="grid h-24 place-items-center text-[12px] text-faint">No Wallet Connected</p>
+      </div>
+    );
+  }
+  if (tab === "trades") {
+    return (
+      <div className="min-h-0">
+        {trades.length === 0 ? <p className="py-8 text-center text-[12px] text-faint">n/a</p> : null}
+        {trades.map((trade, index) => {
+          const max = Math.max(...trades.map((row) => row.usd ?? 0), 1);
+          const width = Math.max(6, ((trade.usd ?? 0) / max) * 100);
+          const buy = trade.side === "buy";
+          return (
+            <div key={`${trade.tx}-${trade.time}-${index}`} className="relative grid grid-cols-[1fr_80px_90px_48px] px-3 py-1 text-[12px]">
+              <span className="absolute inset-y-0 left-0" style={{ width: `${width}%`, background: buy ? "rgba(112,214,175,0.16)" : "rgba(232,105,94,0.16)" }} />
+              <span className={cn("nums relative", buy ? "text-up" : "text-down")}>{price(trade.price)}</span>
+              <span className="nums relative text-right">{trade.size == null ? "—" : compact(trade.size)}</span>
+              <span className="nums relative text-right text-quiet">{trade.wallet ? short(trade.wallet) : "—"}</span>
+              <span className="nums relative text-right text-faint">{ageLabel(trade.time, now)}</span>
+            </div>
+          );
+        })}
       </div>
     );
   }

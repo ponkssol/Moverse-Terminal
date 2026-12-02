@@ -31,8 +31,7 @@ export function weightsFor(strategy: Strategy, minBinId: number, maxBinId: numbe
   return rows;
 }
 
-/** Quote-side amount that balances a base-side deposit. Amounts are whole tokens. */
-export function fillQuote(args: {
+type FillArgs = {
   strategy: Strategy;
   activeId: number;
   binStep: number;
@@ -41,38 +40,27 @@ export function fillQuote(args: {
   amountBase: number;
   activeBase: number;
   activeQuote: number;
-}) {
+  weights?: Weight[];
+};
+
+/** Quote-side amount that balances a base-side deposit. Amounts are whole tokens. */
+export function fillQuote(args: FillArgs) {
   return fillSide(args, "quote");
 }
 
-export function fillBase(args: {
-  strategy: Strategy;
-  activeId: number;
-  binStep: number;
-  minBinId: number;
-  maxBinId: number;
-  amountQuote: number;
-  activeBase: number;
-  activeQuote: number;
-}) {
+export function fillBase(args: Omit<FillArgs, "amountBase"> & { amountQuote: number }) {
   return fillSide({ ...args, amountBase: args.amountQuote }, "base");
 }
 
-function fillSide(
-  args: {
-    strategy: Strategy;
-    activeId: number;
-    binStep: number;
-    minBinId: number;
-    maxBinId: number;
-    amountBase: number;
-    activeBase: number;
-    activeQuote: number;
-  },
-  side: "quote" | "base",
-) {
+export function binsForPercent(step: number, percent: number) {
+  const factor = 1 + step / 10_000;
+  if (!(factor > 1) || percent <= 0) return 1;
+  return Math.max(1, Math.round(Math.log(1 + percent) / Math.log(factor)));
+}
+
+function fillSide(args: FillArgs, side: "quote" | "base") {
   if (!Number.isFinite(args.amountBase) || args.amountBase <= 0) return 0;
-  const weights = weightsFor(args.strategy, args.minBinId, args.maxBinId, args.activeId);
+  const weights = args.weights?.length ? args.weights : weightsFor(args.strategy, args.minBinId, args.maxBinId, args.activeId);
   const active = weights.find((row) => row.binId === args.activeId);
   let weightBase = 0;
   let weightQuote = 0;
