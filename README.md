@@ -20,7 +20,9 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:4317](http://127.0.0.1:4317). The page refetches about once a minute.
+Open [http://127.0.0.1:4317](http://127.0.0.1:4317) for the landing page and [http://127.0.0.1:4317/explore](http://127.0.0.1:4317/explore) for the pool table. A row opens `/pool/<chain>/<address>`. The explore page refetches about once a minute.
+
+Chains: Solana, Ethereum, BNB Chain, Base, HyperEVM, Robinhood Chain, and Elysium. A chain with an empty public feed stays in the filter and is marked "no data yet".
 
 No API keys. The server route reads:
 

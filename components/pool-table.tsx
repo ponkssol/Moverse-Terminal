@@ -11,10 +11,16 @@ import {
   KeyRound,
   Percent,
   Repeat,
+  Shield,
   Snowflake,
   Timer,
   TrendingUp,
+  Users,
+  Lock,
+  UserRound,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChainMark } from "@/components/chain-mark";
 import { TokenLogo } from "@/components/token-logo";
 import { evaluate, score, type Filters, type SortKey } from "@/lib/criteria";
 import {
@@ -50,6 +56,7 @@ export function PoolTable({
   onSort: (sort: SortKey) => void;
   now: number;
 }) {
+  const router = useRouter();
   return (
     <section className="mt-8">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -73,73 +80,54 @@ export function PoolTable({
       </div>
 
       <div className="overflow-x-auto border-t-[0.5px] border-[#a7a79f4d]">
-        <table className="w-full min-w-[932px] table-fixed border-separate border-spacing-0 text-left">
-          <caption className="sr-only">Solana pools scanned for high-fee LP criteria</caption>
+        <table className="w-full min-w-[1480px] table-fixed border-separate border-spacing-0 text-left">
+          <caption className="sr-only">Pools scanned for high-fee LP criteria</caption>
           <colgroup>
-            <col className="w-[140px]" />
-            <col className="w-[136px]" />
+            <col className="w-[210px]" />
+            <col className="w-[150px]" />
+            <col className="w-[64px]" />
+            <col className="w-[78px]" />
+            <col className="w-[84px]" />
+            <col className="w-[92px]" />
+            <col className="w-[64px]" />
+            <col className="w-[72px]" />
+            <col className="w-[84px]" />
+            <col className="w-[72px]" />
+            <col className="w-[72px]" />
+            <col className="w-[84px]" />
+            <col className="w-[72px]" />
+            <col className="w-[84px]" />
+            <col className="w-[84px]" />
+            <col className="w-[88px]" />
             <col className="w-[56px]" />
-            <col className="w-[68px]" />
-            <col className="w-[68px]" />
-            <col className="w-[68px]" />
-            <col className="w-[60px]" />
-            <col className="w-[72px]" />
-            <col className="w-[68px]" />
-            <col className="w-[48px]" />
-            <col className="w-[72px]" />
-            <col className="w-[32px]" />
-            <col className="w-[44px]" />
+            <col className="w-[52px]" />
           </colgroup>
           <thead>
             <tr>
-              <IconTh label="Token" className="sticky left-0 z-20 border-r-[0.5px] border-[#a7a79f4d] bg-background text-left">
-                <span className="text-[11px] tracking-[0.55px] uppercase">Token</span>
-              </IconTh>
-              <IconTh label="DEX and pair">
-                <Boxes {...iconProps} />
-              </IconTh>
-              <IconTh label="Pool age" align="right">
-                <Clock {...iconProps} />
-              </IconTh>
-              <IconTh label="Liquidity" align="right">
-                <Droplets {...iconProps} />
-              </IconTh>
-              <IconTh label="Volume, 1 hour" align="right">
-                <Timer {...iconProps} />
-              </IconTh>
-              <IconTh label="Volume, 24 hours" align="right">
-                <BarChart3 {...iconProps} />
-              </IconTh>
-              <IconTh label="24h volume divided by liquidity" align="right">
-                <Repeat {...iconProps} />
-              </IconTh>
-              <IconTh label="Fee tier" align="right">
-                <Percent {...iconProps} />
-              </IconTh>
-              <IconTh label="Estimated fee, 24h volume times fee" align="right">
-                <CircleDollarSign {...iconProps} />
-              </IconTh>
-              <IconTh label="Mint authority and freeze authority">
-                <span className="inline-flex items-center gap-1">
-                  <KeyRound {...iconProps} />
-                  <Snowflake {...iconProps} />
-                </span>
-              </IconTh>
-              <IconTh label="Price change, 1h then 24h" align="right">
-                <TrendingUp {...iconProps} />
-              </IconTh>
-              <IconTh label="DexScreener">
-                <ArrowUpRight {...iconProps} />
-              </IconTh>
-              <IconTh label="Criteria passed" align="right">
-                <Check {...iconProps} />
-              </IconTh>
+              <Head tip="Token" text="Token" className="sticky left-0 z-20 border-r-[0.5px] border-[#a7a79f4d] bg-background" />
+              <Head tip="DEX and pair" text="Dex" icon={<Boxes {...iconProps} />} />
+              <Head tip="Pool age" text="Age" icon={<Clock {...iconProps} />} />
+              <Head tip="Liquidity / TVL" text="Liq" icon={<Droplets {...iconProps} />} />
+              <Head tip="Volume in the last hour" text="Vol 1h" icon={<Timer {...iconProps} />} />
+              <Head tip="Volume in the last 24 hours" text="Vol 24h" icon={<BarChart3 {...iconProps} />} />
+              <Head tip="24h volume divided by liquidity" text="V/L" icon={<Repeat {...iconProps} />} />
+              <Head tip="Fee tier. DLMM passes even when the base fee is lower." text="Fee" icon={<Percent {...iconProps} />} />
+              <Head tip="Estimated fee, 24h volume times fee" text="Est fee" icon={<CircleDollarSign {...iconProps} />} />
+              <Head tip="Mint and freeze authority. n/a on EVM chains." text="Auth" icon={<KeyRound {...iconProps} />} />
+              <Head tip="RugCheck score. Higher normalised score and danger risks are worse. n/a when the API has no report." text="Rug" icon={<Shield {...iconProps} />} />
+              <Head tip="Holder count" text="Holders" icon={<Users {...iconProps} />} />
+              <Head tip="Top 10 holders as a percent of supply" text="Top10" icon={<UserRound {...iconProps} />} />
+              <Head tip="Percent of LP locked. Burned and unlocked are split only when the source reports them." text="LP lock" icon={<Lock {...iconProps} />} />
+              <Head tip="Distinct wallets with a liquidity position. Counted for Meteora DLMM. n/a when a free source has no count." text="Farmers" icon={<Users {...iconProps} />} />
+              <Head tip="Price change, 1h then 24h" text="Δ Price" icon={<TrendingUp {...iconProps} />} />
+              <Head tip="DexScreener" text="Link" icon={<ArrowUpRight {...iconProps} />} />
+              <Head tip="How many active filters this pool clears" text="Fit" icon={<Check {...iconProps} />} />
             </tr>
           </thead>
           <tbody>
             {pools.length === 0 ? (
               <tr>
-                <td colSpan={13} className="px-2 py-8 text-[13px] text-quiet">
+                <td colSpan={18} className="px-2 py-8 text-[13px] text-quiet">
                   No scanned pool matches this dex or search.
                 </td>
               </tr>
@@ -150,10 +138,15 @@ export function PoolTable({
                 const tag = pairLabel(pool.labels) ?? (pool.feeKind === "dlmm" ? "DLMM" : null);
                 const rowBg = fit.pass ? "bg-panel" : "bg-background group-hover:bg-panel";
                 return (
-                  <tr key={pool.address} className="group">
+                  <tr
+                    key={`${pool.chain}:${pool.address}`}
+                    className="group cursor-pointer"
+                    onClick={() => router.push(`/pool/${pool.chain}/${pool.address}`)}
+                  >
                     <Td className={cn("sticky left-0 z-10 border-r-[0.5px] border-[#a7a79f4d]", rowBg)}>
                       {fit.pass ? <span className="absolute inset-y-0 left-0 w-0.5 bg-up" /> : null}
                       <div className="flex items-center gap-2">
+                        <span title={pool.chain}><ChainMark id={pool.chain} size={14} /></span>
                         <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={20} />
                         <div className="min-w-0 leading-tight">
                           <div className="truncate text-[13px] tracking-[-0.02em] text-foreground">{pool.base.symbol}</div>
@@ -198,11 +191,33 @@ export function PoolTable({
                       {usd(pool.estFee24h)}
                     </Num>
                     <Td className={rowBg}>
-                      <div className="flex items-center gap-1.5">
-                        <AuthIcon kind="Mint" value={pool.mintAuth} />
-                        <AuthIcon kind="Freeze" value={pool.freezeAuth} />
-                      </div>
+                      {pool.mintAuth === "na" ? (
+                        <span className="text-faint" title="Mint and freeze checks are for Solana mints">n/a</span>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <AuthIcon kind="Mint" value={pool.mintAuth} />
+                          <AuthIcon kind="Freeze" value={pool.freezeAuth} />
+                        </div>
+                      )}
                     </Td>
+                    <Td className={rowBg} title={rugTip(pool)}>
+                      <span className={`inline-flex items-center gap-1 ${rugClass(pool.rugLevel)}`}>
+                        <Shield size={13} strokeWidth={1.5} />
+                        <span className="nums">{pool.rugScore == null ? "n/a" : Math.round(pool.rugScore)}</span>
+                      </span>
+                    </Td>
+                    <Num pass={null} passRow={fit.pass} title="Holder count">
+                      {compactCount(pool.holderCount)}
+                    </Num>
+                    <Num pass={null} passRow={fit.pass} title="Top 10 holders, percent of supply">
+                      {pct(pool.top10Pct)}
+                    </Num>
+                    <Num pass={null} passRow={fit.pass} title="LP locked percent">
+                      {pct(pool.lpLockedPct)}
+                    </Num>
+                    <Num pass={null} passRow={fit.pass} title="Distinct LP wallets">
+                      {compactCount(pool.farmers)}
+                    </Num>
                     <Td className={cn("text-right", rowBg)} title="1h change, then 24h">
                       <div className={cn("nums text-[11px] leading-tight", dirClass(pool.change1h))}>{pctChange(pool.change1h)}</div>
                       <div className={cn("nums text-[11px] leading-tight", dirClass(pool.change24h))}>{pctChange(pool.change24h)}</div>
@@ -214,6 +229,7 @@ export function PoolTable({
                         rel="noreferrer"
                         aria-label={`Open ${pool.base.symbol} on DexScreener`}
                         title="DexScreener"
+                        onClick={(event) => event.stopPropagation()}
                         className="inline-flex text-quiet hover:text-foreground"
                       >
                         <ArrowUpRight size={14} strokeWidth={1.5} />
@@ -254,31 +270,55 @@ function AuthIcon({ kind, value }: { kind: "Mint" | "Freeze"; value: Authority }
   );
 }
 
-function IconTh({
-  label,
-  align = "left",
+function Head({
+  tip,
+  text,
+  icon,
   className,
-  children,
 }: {
-  label: string;
-  align?: "left" | "right";
+  tip: string;
+  text: string;
+  icon?: React.ReactNode;
   className?: string;
-  children: React.ReactNode;
 }) {
   return (
     <th
       scope="col"
-      title={label}
-      aria-label={label}
-      className={cn(
-        "cursor-help bg-background px-2 py-2 font-normal whitespace-nowrap text-faint",
-        align === "right" ? "text-right" : "text-left",
-        className,
-      )}
+      title={tip}
+      aria-label={tip}
+      className={cn("cursor-help bg-background px-2 py-2 text-left whitespace-nowrap text-faint", className)}
     >
-      <span className="inline-flex items-center">{children}</span>
+      <span className="micro inline-flex items-center gap-1">
+        {icon}
+        {text}
+      </span>
     </th>
   );
+}
+
+function rugClass(level: Pool["rugLevel"]) {
+  if (level === "good") return "text-up";
+  if (level === "warn") return "text-brand";
+  if (level === "danger") return "text-down";
+  return "text-faint";
+}
+
+function rugTip(pool: Pool) {
+  if (pool.rugLevel === "na") return "No RugCheck or GoPlus score for this token";
+  const risks = pool.rugRisks.slice(0, 3).map((risk) => `${risk.level}: ${risk.name}`).join(" · ");
+  return `Score ${pool.rugScore ?? "n/a"}${risks ? `. ${risks}` : ""}`;
+}
+
+function pct(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}%`;
+}
+
+function compactCount(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  return String(value);
 }
 
 function Td({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {

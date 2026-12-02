@@ -1,6 +1,9 @@
+import { CHAINS, chainById, chainFromDex, type ChainId } from "@/lib/chains";
+import { enrichPools } from "@/lib/enrich";
 import { feeFromConfig, probePoolFee } from "@/lib/fees";
 import type {
   Authority,
+  ChainStatus,
   DexGroup,
   FeeKind,
   Pool,
@@ -9,12 +12,13 @@ import type {
 
 const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 const UA = "MoverseLP/1.0";
-const TTL_MS = 45_000;
+const TTL_MS = 75_000;
 const FRESH_MIN_MS = 15_000;
 const CHAIN_TTL_MS = 10 * 60_000;
-const MAX_POOLS = 80;
+const MAX_POOLS = 96;
 
 type Draft = {
+  chain: ChainId;
   address: string;
   dexName: string;
   dexGroup: DexGroup;
@@ -23,11 +27,14 @@ type Draft = {
   quote: { mint: string; symbol: string; name: string };
   createdAt: number | null;
   liquidityUsd: number | null;
+  volume5m: number | null;
   volume1h: number | null;
+  volume6h: number | null;
   volume24h: number | null;
   priceUsd: number | null;
   change1h: number | null;
   change24h: number | null;
+  namedFee: number | null;
 };
 
 type FeeCache = { at: number; feePct: number | null; feeKind: FeeKind };
@@ -68,33 +75,40 @@ export function getScan(opts?: { fresh?: boolean }): Promise<ScanResult> {
   return inflight;
 }
 
+function draftKey(chain: ChainId, address: string) {
+  return `${chain}:${address}`;
+}
+
 async function runScan(): Promise<ScanResult> {
   const started = Date.now();
   const warnings: string[] = [];
   const drafts = new Map<string, Draft>();
   const logos = new Map<string, string>();
-
-  const [geckoNew, geckoTrend, geckoTrend2, profiles, boosts, tops] = await Promise.all([
-    pull("https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex&page=1"),
-    pull("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1"),
-    pull("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?include=base_token,quote_token,dex&page=2"),
+  const geckoJobs = CHAINS.flatMap((chain) => [
+    () => pull(`https://api.geckoterminal.com/api/v2/networks/${chain.gecko}/new_pools?include=base_token,quote_token,dex&page=1`).then((result) => ({ chain, result })),
+    () => pull(`https://api.geckoterminal.com/api/v2/networks/${chain.gecko}/trending_pools?include=base_token,quote_token,dex&page=1`).then((result) => ({ chain, result })),
+  ]);
+  const geckoSettled: { chain: (typeof CHAINS)[number]; result: Pull }[] = [];
+  for (let i = 0; i < geckoJobs.length; i += 4) {
+    geckoSettled.push(...(await Promise.all(geckoJobs.slice(i, i + 4).map((job) => job()))));
+  }
+  const [profiles, boosts, tops] = await Promise.all([
     pull("https://api.dexscreener.com/token-profiles/latest/v1"),
     pull("https://api.dexscreener.com/token-boosts/latest/v1"),
     pull("https://api.dexscreener.com/token-boosts/top/v1"),
   ]);
 
   let geckoOk = false;
-  for (const result of [geckoNew, geckoTrend, geckoTrend2]) {
+  for (const { chain, result } of geckoSettled) {
     if (!result.ok) {
-      warnings.push(result.error);
+      warnings.push(`${chain.name}: ${result.error}`);
       continue;
     }
-    const added = ingestGecko(result.data, drafts);
+    const added = ingestGecko(result.data, drafts, chain.id);
     if (added > 0) geckoOk = true;
   }
-  if (!geckoOk) warnings.push("GeckoTerminal returned no Solana pools.");
 
-  const listedMints: string[] = [];
+  const listed = new Map<ChainId, string[]>();
   let dexListOk = false;
   for (const result of [profiles, boosts, tops]) {
     if (!result.ok) {
@@ -104,37 +118,34 @@ async function runScan(): Promise<ScanResult> {
     dexListOk = true;
     for (const entry of asArray(result.data)) {
       const row = obj(entry);
-      if (str(row.chainId) !== "solana") continue;
+      const chain = chainFromDex(str(row.chainId));
+      if (!chain) continue;
       const mint = str(row.tokenAddress);
       const icon = str(row.icon);
-      if (mint && icon.startsWith("http")) logos.set(mint, icon);
-      if (mint) listedMints.push(mint);
+      if (mint && icon.startsWith("http")) logos.set(`${chain.id}:${mint}`, icon);
+      if (!mint) continue;
+      const bucket = listed.get(chain.id) ?? [];
+      bucket.push(mint);
+      listed.set(chain.id, bucket);
     }
   }
 
-  const knownMints = new Set<string>();
-  for (const draft of drafts.values()) knownMints.add(draft.base.mint);
-
-  const byVolume = [...drafts.values()].sort((a, b) => (b.volume1h ?? 0) - (a.volume1h ?? 0));
-  const byAge = [...drafts.values()].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-  const enrichMints: string[] = [];
-  const seenMints = new Set<string>();
-  for (const mint of [
-    ...byAge.slice(0, 20).map((draft) => draft.base.mint),
-    ...byVolume.map((draft) => draft.base.mint),
-    ...listedMints,
-  ]) {
-    if (!mint || seenMints.has(mint)) continue;
-    seenMints.add(mint);
-    enrichMints.push(mint);
-    if (enrichMints.length >= 60) break;
-  }
-
   let dexPairsOk = false;
-  for (let i = 0; i < enrichMints.length; i += 30) {
-    const batch = enrichMints.slice(i, i + 30);
-    const url = `https://api.dexscreener.com/tokens/v1/solana/${batch.join(",")}`;
-    const result = await pull(url);
+  for (const chain of CHAINS) {
+    const have = new Set(
+      [...drafts.values()].filter((draft) => draft.chain === chain.id).map((draft) => draft.base.mint),
+    );
+    const ranked = [...drafts.values()]
+      .filter((draft) => draft.chain === chain.id)
+      .sort((a, b) => (b.volume1h ?? 0) - (a.volume1h ?? 0));
+    const batch: string[] = [];
+    for (const mint of [...ranked.slice(0, 8).map((draft) => draft.base.mint), ...(listed.get(chain.id) ?? [])]) {
+      if (!mint || batch.includes(mint)) continue;
+      batch.push(mint);
+      if (batch.length >= 20) break;
+    }
+    if (batch.length === 0) continue;
+    const result = await pull(`https://api.dexscreener.com/tokens/v1/${chain.dex}/${batch.join(",")}`);
     if (!result.ok) {
       warnings.push(result.error);
       continue;
@@ -142,11 +153,16 @@ async function runScan(): Promise<ScanResult> {
     const root = obj(result.data);
     const pairs = Array.isArray(result.data) ? result.data : asArray(root.pairs);
     if (pairs.length > 0) dexPairsOk = true;
-    for (const pair of pairs) ingestDexPair(pair, drafts, knownMints, logos);
+    for (const pair of pairs) ingestDexPair(pair, drafts, have, logos, chain.id);
   }
 
-  const dexscreener = dexListOk || dexPairsOk;
-  if (!dexscreener) warnings.push("DexScreener returned no Solana pairs.");
+  const chains: ChainStatus[] = CHAINS.map((chain) => {
+    const pools = [...drafts.values()].filter((draft) => draft.chain === chain.id).length;
+    return { id: chain.id, name: chain.name, pools, status: pools > 0 ? "ok" : "empty" };
+  });
+  for (const chain of chains) {
+    if (chain.status === "empty") warnings.push(`${chain.name}: no data yet.`);
+  }
 
   if (drafts.size === 0) {
     throw new Error("No pools came back from DexScreener or GeckoTerminal");
@@ -157,63 +173,89 @@ async function runScan(): Promise<ScanResult> {
     warnings.push(`Showing ${kept.length} of ${drafts.size} pools: the newest, plus the highest 1h volume.`);
   }
 
-  const rpc = await attachChain(kept, warnings);
+  const solanaKept = kept.filter((draft) => draft.chain === "solana");
+  const rpc = await attachChain(solanaKept, warnings);
 
-  const pools: Pool[] = kept.map((draft) => {
-    const fee = feeCache.get(draft.address);
-    const auth = authCache.get(draft.base.mint);
-    const feePct = fee?.feePct ?? null;
-    const feeKind: FeeKind = fee?.feeKind ?? (draft.labels.includes("DLMM") ? "dlmm" : "unknown");
-    const volLiq =
-      draft.liquidityUsd != null && draft.liquidityUsd > 0 && draft.volume24h != null
-        ? draft.volume24h / draft.liquidityUsd
-        : null;
-    const estFee24h =
-      feePct != null && draft.volume24h != null ? (draft.volume24h * feePct) / 100 : null;
-    const logo = draft.base.logo ?? logos.get(draft.base.mint) ?? null;
-    return {
-      address: draft.address,
-      dexName: draft.dexName,
-      dexGroup: draft.dexGroup,
-      labels: draft.labels,
-      base: { ...draft.base, logo },
-      quote: draft.quote,
-      createdAt: draft.createdAt,
-      liquidityUsd: draft.liquidityUsd,
-      volume1h: draft.volume1h,
-      volume24h: draft.volume24h,
-      volLiq,
-      feePct,
-      feeKind,
-      estFee24h,
-      priceUsd: draft.priceUsd,
-      change1h: draft.change1h,
-      change24h: draft.change24h,
-      mintAuth: auth?.mint ?? "unknown",
-      freezeAuth: auth?.freeze ?? "unknown",
-      url: `https://dexscreener.com/solana/${draft.address}`,
-    };
-  });
+  const pools: Pool[] = kept.map((draft) => toPool(draft, logos));
+  await enrichPools(pools);
 
   return {
     scannedAt: Date.now(),
     durationMs: Date.now() - started,
     warnings: unique(warnings),
-    sources: { gecko: geckoOk, dexscreener, rpc },
+    sources: { gecko: geckoOk, dexscreener: dexListOk || dexPairsOk, rpc },
     truncated,
+    chains,
     pools,
   };
 }
 
+function toPool(draft: Draft, logos: Map<string, string>): Pool {
+  const info = chainById(draft.chain);
+  const fee = draft.chain === "solana" ? feeCache.get(draft.address) : undefined;
+  const auth = draft.chain === "solana" ? authCache.get(draft.base.mint) : undefined;
+  const named = draft.namedFee;
+  const feePct = fee?.feePct ?? named;
+  const feeKind: FeeKind =
+    fee?.feeKind ??
+    (draft.labels.includes("DLMM") || draft.dexName.toLowerCase().includes("dlmm") ? "dlmm" : named != null ? "fixed" : "unknown");
+  const volLiq =
+    draft.liquidityUsd != null && draft.liquidityUsd > 0 && draft.volume24h != null
+      ? draft.volume24h / draft.liquidityUsd
+      : null;
+  const estFee24h = feePct != null && draft.volume24h != null ? (draft.volume24h * feePct) / 100 : null;
+  const estFee1h = feePct != null && draft.volume1h != null ? (draft.volume1h * feePct) / 100 : null;
+  const logo = draft.base.logo ?? logos.get(`${draft.chain}:${draft.base.mint}`) ?? null;
+  const na = draft.chain !== "solana";
+  return {
+    chain: draft.chain,
+    address: draft.address,
+    dexName: draft.dexName,
+    dexGroup: draft.dexGroup,
+    labels: draft.labels,
+    base: { ...draft.base, logo },
+    quote: draft.quote,
+    createdAt: draft.createdAt,
+    liquidityUsd: draft.liquidityUsd,
+    volume5m: draft.volume5m,
+    volume1h: draft.volume1h,
+    volume6h: draft.volume6h,
+    volume24h: draft.volume24h,
+    volLiq,
+    feePct,
+    feeKind,
+    estFee1h,
+    estFee24h,
+    priceUsd: draft.priceUsd,
+    change1h: draft.change1h,
+    change24h: draft.change24h,
+    mintAuth: na ? "na" : (auth?.mint ?? "unknown"),
+    freezeAuth: na ? "na" : (auth?.freeze ?? "unknown"),
+    rugScore: null,
+    rugLevel: "na",
+    rugRisks: [],
+    holderCount: null,
+    top10Pct: null,
+    devPct: null,
+    lpLockedPct: null,
+    farmers: null,
+    url: `https://dexscreener.com/${info?.dex ?? draft.chain}/${draft.address}`,
+  };
+}
+
 function capDrafts(list: Draft[]): { kept: Draft[]; truncated: boolean } {
-  if (list.length <= MAX_POOLS) return { kept: list, truncated: false };
-  const newest = [...list].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 20);
-  const seen = new Set(newest.map((pool) => pool.address));
-  const hottest = [...list]
-    .filter((pool) => !seen.has(pool.address))
-    .sort((a, b) => (b.volume1h ?? 0) - (a.volume1h ?? 0))
-    .slice(0, MAX_POOLS - newest.length);
-  return { kept: [...newest, ...hottest], truncated: true };
+  const kept: Draft[] = [];
+  for (const chain of CHAINS) {
+    const rows = list.filter((draft) => draft.chain === chain.id);
+    const newest = [...rows].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 6);
+    const seen = new Set(newest.map((pool) => pool.address));
+    const hottest = rows
+      .filter((pool) => !seen.has(pool.address))
+      .sort((a, b) => (b.volume1h ?? 0) - (a.volume1h ?? 0))
+      .slice(0, 8);
+    kept.push(...newest, ...hottest);
+  }
+  return { kept: kept.slice(0, MAX_POOLS), truncated: list.length > kept.length };
 }
 
 type Pull = { ok: true; data: Json } | { ok: false; error: string };
@@ -238,7 +280,7 @@ function hostOf(url: string): string {
   return "Upstream";
 }
 
-function ingestGecko(data: unknown, drafts: Map<string, Draft>): number {
+function ingestGecko(data: unknown, drafts: Map<string, Draft>, chain: ChainId): number {
   const root = obj(data);
   const included = new Map<string, unknown>();
   for (const item of asArray(root.included)) {
@@ -252,15 +294,18 @@ function ingestGecko(data: unknown, drafts: Map<string, Draft>): number {
     const attrs = obj(record.attributes);
     const rel = obj(record.relationships);
     const address = str(attrs.address);
-    if (!address || drafts.has(address)) continue;
+    const key = draftKey(chain, address);
+    if (!address || drafts.has(key)) continue;
     const baseRel = str(obj(obj(rel.base_token).data).id);
     const quoteRel = str(obj(obj(rel.quote_token).data).id);
     const dexRel = str(obj(obj(rel.dex).data).id);
     const base = tokenFromIncluded(included.get(baseRel));
     const quote = tokenFromIncluded(included.get(quoteRel));
     const dexName = str(obj(obj(included.get(dexRel)).attributes).name) || prettyDex(dexRel);
+    const poolName = str(attrs.name);
     if (!base.mint) continue;
-    drafts.set(address, {
+    drafts.set(key, {
+      chain,
       address,
       dexName,
       dexGroup: dexGroup(dexName),
@@ -269,11 +314,14 @@ function ingestGecko(data: unknown, drafts: Map<string, Draft>): number {
       quote,
       createdAt: fromIso(attrs.pool_created_at),
       liquidityUsd: num(attrs.reserve_in_usd),
+      volume5m: num(obj(attrs.volume_usd).m5),
       volume1h: num(obj(attrs.volume_usd).h1),
+      volume6h: num(obj(attrs.volume_usd).h6),
       volume24h: num(obj(attrs.volume_usd).h24),
       priceUsd: num(attrs.base_token_price_usd),
       change1h: num(obj(attrs.price_change_percentage).h1),
       change24h: num(obj(attrs.price_change_percentage).h24),
+      namedFee: feeFromName(poolName),
     });
     added += 1;
   }
@@ -285,28 +333,34 @@ function ingestDexPair(
   drafts: Map<string, Draft>,
   geckoMints: Set<string>,
   logos: Map<string, string>,
+  chain: ChainId,
 ) {
   const row = obj(pair);
-  if (str(row.chainId) && str(row.chainId) !== "solana") return;
+  const pairChain = chainFromDex(str(row.chainId));
+  if (pairChain && pairChain.id !== chain) return;
   const address = str(row.pairAddress);
   const baseToken = obj(row.baseToken);
   const quoteToken = obj(row.quoteToken);
   const mint = str(baseToken.address);
+  const key = draftKey(chain, address);
   if (!address || !mint) return;
   const info = obj(row.info);
   const image = str(info.imageUrl);
-  if (image.startsWith("http")) logos.set(mint, image);
+  if (image.startsWith("http")) logos.set(`${chain}:${mint}`, image);
   const labels = asArray(row.labels).map((label) => str(label)).filter(Boolean);
   const dexId = str(row.dexId);
-  const existing = drafts.get(address);
+  const existing = drafts.get(key);
   const market = {
     createdAt: fromMs(row.pairCreatedAt),
     liquidityUsd: num(obj(row.liquidity).usd),
+    volume5m: num(obj(row.volume).m5),
     volume1h: num(obj(row.volume).h1),
+    volume6h: num(obj(row.volume).h6),
     volume24h: num(obj(row.volume).h24),
     priceUsd: num(row.priceUsd),
     change1h: num(obj(row.priceChange).h1),
     change24h: num(obj(row.priceChange).h24),
+    namedFee: null as number | null,
   };
 
   if (existing) {
@@ -318,7 +372,9 @@ function ingestDexPair(
       existing.base.symbol = str(baseToken.symbol);
     }
     if (market.liquidityUsd != null) existing.liquidityUsd = market.liquidityUsd;
+    if (market.volume5m != null) existing.volume5m = market.volume5m;
     if (market.volume1h != null) existing.volume1h = market.volume1h;
+    if (market.volume6h != null) existing.volume6h = market.volume6h;
     if (market.volume24h != null) existing.volume24h = market.volume24h;
     if (market.priceUsd != null) existing.priceUsd = market.priceUsd;
     if (market.change1h != null) existing.change1h = market.change1h;
@@ -328,7 +384,7 @@ function ingestDexPair(
   }
 
   if (geckoMints.has(mint)) {
-    const sibling = [...drafts.values()].find((draft) => draft.base.mint === mint);
+    const sibling = [...drafts.values()].find((draft) => draft.chain === chain && draft.base.mint === mint);
     if (sibling && !sibling.base.logo && image.startsWith("http")) sibling.base.logo = image;
     if (sibling && sibling.labels.length === 0 && labels.length > 0 && sibling.address === address) {
       sibling.labels = labels;
@@ -336,7 +392,8 @@ function ingestDexPair(
     return;
   }
 
-  drafts.set(address, {
+  drafts.set(key, {
+    chain,
     address,
     dexName: prettyDex(dexId),
     dexGroup: dexGroup(dexId),
@@ -548,7 +605,18 @@ function dexGroup(name: string): DexGroup {
   if (value.includes("raydium")) return "raydium";
   if (value.includes("meteora")) return "meteora";
   if (value.includes("orca")) return "orca";
+  if (value.includes("pancake")) return "pancake";
+  if (value.includes("aerodrome")) return "aerodrome";
+  if (value.includes("uniswap")) return "uniswap";
   return "other";
+}
+
+function feeFromName(name: string): number | null {
+  const match = name.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0 || value > 10) return null;
+  return value;
 }
 
 function prettyDex(id: string): string {

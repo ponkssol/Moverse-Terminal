@@ -1,3 +1,5 @@
+import type { ChainId } from "@/lib/chains";
+import { CHAINS } from "@/lib/chains";
 import type { DexGroup, Pool } from "@/lib/types";
 
 export type SortKey = "vol1h" | "age" | "ratio" | "liq";
@@ -15,6 +17,7 @@ export type Filters = {
   minFeePct: number;
   authOn: boolean;
   dexes: DexGroup[];
+  chains: ChainId[];
   query: string;
   passesOnly: boolean;
   sort: SortKey;
@@ -33,6 +36,7 @@ export const defaultFilters: Filters = {
   minFeePct: 0.25,
   authOn: true,
   dexes: [],
+  chains: [],
   query: "",
   passesOnly: false,
   sort: "vol1h",
@@ -66,10 +70,13 @@ export function evaluate(pool: Pool, filters: Filters, now: number): Checks {
       ? pool.volume1h != null && pool.volume1h >= filters.minVol1h
       : null,
     fee: filters.feeOn ? feePasses(pool, filters.minFeePct) : null,
-    auth: filters.authOn
-      ? pool.mintAuth === "revoked" && pool.freezeAuth === "revoked"
-      : null,
+    auth: filters.authOn ? authPasses(pool) : null,
   };
+}
+
+function authPasses(pool: Pool): boolean | null {
+  if (pool.mintAuth === "na" && pool.freezeAuth === "na") return null;
+  return pool.mintAuth === "revoked" && pool.freezeAuth === "revoked";
 }
 
 export function feePasses(pool: Pool, minFeePct: number): boolean {
@@ -100,6 +107,7 @@ export function matchesQuery(pool: Pool, query: string): boolean {
     pool.quote.name,
     pool.address,
     pool.dexName,
+    pool.chain,
   ]
     .join(" ")
     .toLowerCase();
@@ -111,8 +119,13 @@ export function matchesDex(pool: Pool, dexes: DexGroup[]): boolean {
   return dexes.includes(pool.dexGroup);
 }
 
+export function matchesChain(pool: Pool, chains: ChainId[]): boolean {
+  if (chains.length === 0) return true;
+  return chains.includes(pool.chain);
+}
+
 export function inView(pool: Pool, filters: Filters, now: number): boolean {
-  if (!matchesDex(pool, filters.dexes) || !matchesQuery(pool, filters.query)) return false;
+  if (!matchesDex(pool, filters.dexes) || !matchesChain(pool, filters.chains) || !matchesQuery(pool, filters.query)) return false;
   if (filters.passesOnly && !passes(pool, filters, now)) return false;
   return true;
 }
@@ -143,6 +156,9 @@ export const DEXES: { id: DexGroup; label: string }[] = [
   { id: "orca", label: "Orca" },
   { id: "pumpswap", label: "PumpSwap" },
   { id: "pumpfun", label: "Pump.fun" },
+  { id: "uniswap", label: "Uniswap" },
+  { id: "pancake", label: "PancakeSwap" },
+  { id: "aerodrome", label: "Aerodrome" },
   { id: "other", label: "Other" },
 ];
 
@@ -175,6 +191,9 @@ function sanitize(parsed: Partial<Filters>): Filters {
         DEXES.some((dex) => dex.id === id),
       )
     : [];
+  const chains = Array.isArray(parsed.chains)
+    ? parsed.chains.filter((id): id is ChainId => CHAINS.some((chain) => chain.id === id))
+    : [];
   const sort: SortKey =
     parsed.sort === "age" || parsed.sort === "ratio" || parsed.sort === "liq" || parsed.sort === "vol1h"
       ? parsed.sort
@@ -192,6 +211,7 @@ function sanitize(parsed: Partial<Filters>): Filters {
     minFeePct: num(parsed.minFeePct, 0.25),
     authOn: bool(parsed.authOn, true),
     dexes,
+    chains,
     query: "",
     passesOnly: bool(parsed.passesOnly, false),
     sort,

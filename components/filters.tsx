@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { ChainMark } from "@/components/chain-mark";
+import { CHAINS } from "@/lib/chains";
+import type { ChainId } from "@/lib/chains";
 import { DEXES, defaultFilters, type Filters } from "@/lib/criteria";
 import { usd } from "@/lib/format";
 import type { DexGroup } from "@/lib/types";
@@ -14,14 +17,21 @@ export function Filters({
   onChange,
   query,
   onQuery,
+  chainStatus,
 }: {
   filters: Filters;
   onChange: (filters: Filters) => void;
   query: string;
   onQuery: (value: string) => void;
+  chainStatus?: { id: ChainId; status: "ok" | "empty" }[];
 }) {
   function patch(partial: Partial<Filters>) {
     onChange({ ...filters, ...partial });
+  }
+
+  function toggleChain(id: ChainId) {
+    const has = filters.chains.includes(id);
+    patch({ chains: has ? filters.chains.filter((chain) => chain !== id) : [...filters.chains, id] });
   }
 
   function toggleDex(id: DexGroup) {
@@ -148,7 +158,39 @@ export function Filters({
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="micro mr-1 text-faint">Chain</span>
+        <button
+          type="button"
+          aria-pressed={filters.chains.length === 0}
+          title="All chains"
+          aria-label="All chains"
+          onClick={() => patch({ chains: [] })}
+          className={dexClass(filters.chains.length === 0)}
+        >
+          All
+        </button>
+        {CHAINS.map((chain) => {
+          const on = filters.chains.includes(chain.id);
+          const empty = chainStatus?.find((row) => row.id === chain.id)?.status === "empty";
+          const tip = empty ? `${chain.name} · no data yet` : chain.name;
+          return (
+            <button
+              key={chain.id}
+              type="button"
+              aria-pressed={on}
+              aria-label={tip}
+              title={tip}
+              onClick={() => toggleChain(chain.id)}
+              className={`grid h-7 w-7 place-items-center border-[0.5px] ${on ? "border-primary bg-primary" : "border-[#a7a79f4d] bg-transparent"} ${empty ? "opacity-45" : ""}`}
+            >
+              <ChainMark id={chain.id} size={14} />
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="micro mr-1 text-faint">Dex</span>
         <button
           type="button"

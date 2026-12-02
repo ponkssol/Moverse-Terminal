@@ -163,6 +163,7 @@ export function Dashboard() {
         <CropMarks inset="0px" />
       </div>
       <NavBar
+        section="explore"
         query={filters.query}
         onQuery={(query) => setFilters((current) => ({ ...current, query }))}
         poolCount={data?.pools.length ?? null}
@@ -174,19 +175,12 @@ export function Dashboard() {
       />
       {data ? <Ticker pools={data.pools} /> : <div className="h-9 border-b-[0.5px] border-[#a7a79f4d]" />}
 
-      <main className="px-4 pt-8 pb-16 md:px-6 md:pt-12">
-        <p className="micro text-quiet">Personal LP scanner · Solana mainnet</p>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-6">
-          <h1 className="max-w-3xl text-[42px] leading-[0.92] font-normal tracking-[-0.045em] text-foreground sm:text-[56px] lg:text-[68px]">
-            Pools that pay
-            <br />
-            to sit.
-          </h1>
-          <p className="max-w-sm text-[15px] leading-relaxed text-quiet">
-            Young liquidity, heavy volume, a fee tier you can actually underwrite. Mint and freeze authority are read from mainnet.
-          </p>
+      <main className="px-4 pt-6 pb-16 md:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-[28px] leading-none font-normal tracking-[-0.03em] text-foreground">Explore</h1>
+          <p className="max-w-md text-[13px] text-quiet">New and trending pools. Green clears a filter. Red misses it. A row opens the farming terminal.</p>
         </div>
-        <p className="micro mt-5 text-faint">
+        <p className="micro mt-3 text-faint">
           {phase === "refreshing" ? "Scanning · " : ""}
           Refreshes every 60s · public feeds only
         </p>
@@ -231,6 +225,7 @@ export function Dashboard() {
               onChange={setFilters}
               query={filters.query}
               onQuery={(query) => setFilters((current) => ({ ...current, query }))}
+              chainStatus={data.chains}
             />
             <AlertCards pools={view.clearing} now={now} />
             <PoolTable
