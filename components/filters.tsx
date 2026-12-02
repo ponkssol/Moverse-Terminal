@@ -49,7 +49,7 @@ export function Filters({
           aria-label="Search token or mint"
           autoComplete="off"
           spellCheck={false}
-          className="h-10 rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] px-4 text-foreground placeholder:text-faint"
+          className="h-[26px] rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] px-3 text-[12px] text-foreground placeholder:text-faint"
         />
       </div>
 
@@ -294,7 +294,7 @@ function NumField({
           const next = Number(event.target.value.replace(/[$,x×%\s,]/gi, ""));
           if (event.target.value.trim() !== "" && Number.isFinite(next) && next >= 0) onChange(next);
         }}
-        className="nums h-9 rounded-none border-[0.5px] border-[#a7a79f4d] bg-background text-foreground"
+        className="nums h-[26px] rounded-none border-[0.5px] border-[#a7a79f4d] bg-background text-[12px] text-foreground"
       />
       <div className="mt-2 flex flex-wrap gap-1.5">
         {presets.map((preset) => (

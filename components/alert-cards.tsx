@@ -5,7 +5,7 @@ import type { Pool } from "@/lib/types";
 
 export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
   return (
-    <section className="mt-8">
+    <section className="mt-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="micro text-quiet">Clearing every filter · {pools.length}</h2>
       </div>
@@ -13,7 +13,7 @@ export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
       {pools.length === 0 ? (
         <div className="relative mt-3 bg-panel px-5 py-8">
           <CropMarks />
-          <p className="max-w-xl text-[22px] leading-tight font-normal tracking-[-0.03em] text-foreground">
+          <p className="max-w-xl text-[16px] leading-tight font-normal tracking-[-0.03em] text-foreground">
             Nothing clears every filter.
           </p>
           <p className="mt-2 max-w-lg text-sm leading-relaxed text-quiet">
@@ -29,10 +29,10 @@ export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
               <div className="px-4 pt-4 pb-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={36} />
+                    <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={22} />
                     <div className="min-w-0">
-                      <h3 className="truncate text-[18px] tracking-[-0.03em] text-foreground">{pool.base.symbol}</h3>
-                      <p className="truncate text-[13px] text-quiet">{pool.base.name}</p>
+                      <h3 className="truncate text-[13px] tracking-[-0.03em] text-foreground">{pool.base.symbol}</h3>
+                      <p className="truncate text-[11px] text-quiet">{pool.base.name}</p>
                     </div>
                   </div>
                   <div className="text-right">
@@ -43,7 +43,7 @@ export function AlertCards({ pools, now }: { pools: Pool[]; now: number }) {
                   </div>
                 </div>
 
-                <p className="nums mt-4 text-[36px] leading-none tracking-[-0.045em] text-up">{ratio(pool.volLiq)}</p>
+                <p className="nums mt-2 text-[20px] leading-none tracking-[-0.045em] text-up">{ratio(pool.volLiq)}</p>
                 <p className="micro mt-2 text-faint">Vol / liq</p>
 
                 <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
@@ -79,7 +79,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div>
       <dt className="micro text-faint">{label}</dt>
-      <dd className="nums mt-1 text-[14px] text-foreground">{value}</dd>
+      <dd className="nums mt-0.5 text-[12px] text-foreground">{value}</dd>
       {hint && value !== "DLMM" ? <p className="micro mt-1 text-faint">{hint}</p> : null}
     </div>
   );

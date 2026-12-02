@@ -60,17 +60,18 @@ export async function loadPoolDetail(chainId: string, address: string, tf: strin
 
   const spec = TF[tf] ?? TF["1h"];
   const [ohlcv, tradesRaw, extra] = await Promise.all([
-    pullJson(
+    pullOhlcv(
       `https://api.geckoterminal.com/api/v2/networks/${chain.gecko}/pools/${address}/ohlcv/${spec.frame}?aggregate=${spec.aggregate}&limit=120&currency=usd`,
     ),
     pullJson(`https://api.geckoterminal.com/api/v2/networks/${chain.gecko}/pools/${address}/trades`),
     chain.kind === "solana" ? solanaSafety(pool) : Promise.resolve(null),
   ]);
 
-  const candles = asArray(obj(obj(obj(ohlcv).data).attributes).ohlcv_list)
-    .map(readCandle)
-    .filter((row): row is Candle => row != null)
-    .reverse();
+  let candles = readGeckoCandles(ohlcv);
+  if (candles.length < 2 && meteora) {
+    const fallback = await meteoraCandles(address, tf, meteora.tokenY?.price ?? null);
+    if (fallback.length > candles.length) candles = fallback;
+  }
 
   const feeVariablePct = meteora?.dynamicFeePct ?? null;
   const binStep = meteora?.binStep ?? null;
@@ -254,6 +255,81 @@ function linksFor(pool: Pool, meteora: MeteoraPool | null): { label: string; hre
     );
   }
   return [...links, ...tools];
+}
+
+const METEORA_FRAME: Record<string, { frame: string; step: number }> = {
+  "1m": { frame: "5m", step: 300 },
+  "5m": { frame: "5m", step: 300 },
+  "15m": { frame: "30m", step: 1800 },
+  "1h": { frame: "1h", step: 3600 },
+  "4h": { frame: "4h", step: 14400 },
+  "1d": { frame: "24h", step: 86400 },
+};
+
+async function pullOhlcv(url: string): Promise<Record<string, unknown> | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { accept: "application/json", "user-agent": "MoverseLP/1.0" },
+        signal: AbortSignal.timeout(12_000),
+        cache: "no-store",
+      });
+      if (res.status === 429 && attempt === 0) {
+        const retry = Number(res.headers.get("retry-after"));
+        const wait = Number.isFinite(retry) && retry > 0 ? Math.min(retry, 2) : 0.8;
+        await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+        continue;
+      }
+      if (!res.ok) return null;
+      const body = obj(await res.json());
+      return body;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function readGeckoCandles(ohlcv: Record<string, unknown> | null): Candle[] {
+  return asArray(obj(obj(obj(ohlcv).data).attributes).ohlcv_list)
+    .map(readCandle)
+    .filter((row): row is Candle => row != null)
+    .reverse();
+}
+
+async function meteoraCandles(address: string, tf: string, quoteUsd: number | null): Promise<Candle[]> {
+  const spec = METEORA_FRAME[tf] ?? METEORA_FRAME["1h"];
+  const now = Math.floor(Date.now() / 1000);
+  const span = spec.step * 10;
+  const raws = await Promise.all(
+    Array.from({ length: 4 }, (_, index) =>
+      pullJson(
+        `https://dlmm.datapi.meteora.ag/pools/${address}/ohlcv?timeframe=${spec.frame}&start_time=${now - span * (index + 1)}`,
+      ),
+    ),
+  );
+  const scale = quoteUsd != null && quoteUsd > 0 ? quoteUsd : 1;
+  const byTime = new Map<number, Candle>();
+  for (const raw of raws) {
+    for (const item of asArray(obj(raw).data)) {
+      const row = obj(item);
+      const t = num(row.timestamp);
+      const open = num(row.open);
+      const high = num(row.high);
+      const low = num(row.low);
+      const close = num(row.close);
+      if (t == null || open == null || high == null || low == null || close == null) continue;
+      byTime.set(t, {
+        t,
+        o: open * scale,
+        h: high * scale,
+        l: low * scale,
+        c: close * scale,
+        v: num(row.volume) ?? 0,
+      });
+    }
+  }
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
 }
 
 function readCandle(value: unknown): Candle | null {

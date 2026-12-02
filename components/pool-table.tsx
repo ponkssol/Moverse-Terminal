@@ -58,7 +58,7 @@ export function PoolTable({
 }) {
   const router = useRouter();
   return (
-    <section className="mt-8">
+    <section className="mt-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="micro text-quiet">Scanned · {pools.length}</h2>
         <div className="flex items-center gap-3">
@@ -127,7 +127,7 @@ export function PoolTable({
           <tbody>
             {pools.length === 0 ? (
               <tr>
-                <td colSpan={18} className="px-2 py-8 text-[13px] text-quiet">
+                <td colSpan={18} className="px-2 py-6 text-[12px] text-quiet">
                   No scanned pool matches this dex or search.
                 </td>
               </tr>
@@ -147,9 +147,9 @@ export function PoolTable({
                       {fit.pass ? <span className="absolute inset-y-0 left-0 w-0.5 bg-up" /> : null}
                       <div className="flex items-center gap-2">
                         <span title={pool.chain}><ChainMark id={pool.chain} size={14} /></span>
-                        <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={20} />
+                        <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={16} />
                         <div className="min-w-0 leading-tight">
-                          <div className="truncate text-[13px] tracking-[-0.02em] text-foreground">{pool.base.symbol}</div>
+                          <div className="truncate text-[12px] tracking-[-0.02em] text-foreground">{pool.base.symbol}</div>
                           <div className="truncate text-[11px] text-quiet" title={pool.base.mint}>
                             {pool.base.name}
                           </div>
@@ -326,7 +326,7 @@ function Td({ children, className, title }: { children: React.ReactNode; classNa
     <td
       title={title}
       className={cn(
-        "relative border-b-[0.5px] border-[#a7a79f4d] px-2 py-1.5 align-middle text-[12px] text-quiet",
+        "relative border-b-[0.5px] border-[#a7a79f4d] px-1.5 py-0.5 align-middle text-[11px] text-quiet",
         className,
       )}
     >

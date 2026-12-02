@@ -174,12 +174,12 @@ export function Dashboard() {
         onAlerts={(value) => void onAlerts(value)}
         alertNote={alertNote}
       />
-      {data ? <Ticker pools={data.pools} /> : <div className="h-9 border-b-[0.5px] border-[#a7a79f4d]" />}
+      {data ? <Ticker pools={data.pools} /> : <div className="h-6 border-b-[0.5px] border-[#a7a79f4d]" />}
 
-      <main className="px-4 pt-6 pb-16 md:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-[28px] leading-none font-normal tracking-[-0.03em] text-foreground">Explore</h1>
-          <p className="max-w-md text-[13px] text-quiet">New and trending pools. Green clears a filter. Red misses it. A row opens the farming terminal.</p>
+      <main className="px-3 pt-3 pb-10 md:px-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h1 className="text-[18px] leading-none font-normal tracking-[-0.03em] text-foreground">Explore</h1>
+          <p className="max-w-md text-[12px] text-quiet">New and trending pools. Green clears a filter. Red misses it. A row opens the farming terminal.</p>
         </div>
         <p className="micro mt-3 text-faint">
           {phase === "refreshing" ? "Scanning · " : ""}

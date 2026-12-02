@@ -1,4 +1,4 @@
-export function Mark({ size = 18 }: { size?: number }) {
+export function Mark({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" aria-hidden="true" className="shrink-0">
       <rect width="18" height="18" fill="#F5C518" />
@@ -14,7 +14,7 @@ export function Wordmark() {
   return (
     <span className="flex items-center gap-2">
       <Mark />
-      <span className="text-[16px] leading-none font-medium tracking-[-0.03em] text-foreground">Moverse</span>
+      <span className="text-[13px] leading-none font-medium tracking-[-0.03em] text-foreground">Moverse</span>
     </span>
   );
 }

@@ -15,9 +15,9 @@ export function Ticker({ pools }: { pools: Pool[] }) {
     <div className="overflow-hidden border-b-[0.5px] border-[#a7a79f4d]">
       <div className="marquee-track">
         {loop.map((pool, index) => (
-          <span key={`${pool.address}-${index}`} className="flex items-center gap-2 px-4 py-2">
-            <span className="nums text-[12px] text-foreground">{pool.base.symbol}</span>
-            <span className={`nums text-[12px] ${dirClass(pool.change1h)}`}>{pctChange(pool.change1h)}</span>
+          <span key={`${pool.address}-${index}`} className="flex items-center gap-1.5 px-2.5 py-1">
+            <span className="nums text-[11px] text-foreground">{pool.base.symbol}</span>
+            <span className={`nums text-[11px] ${dirClass(pool.change1h)}`}>{pctChange(pool.change1h)}</span>
             <span className="text-faint">/</span>
           </span>
         ))}

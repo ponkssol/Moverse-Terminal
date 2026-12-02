@@ -31,7 +31,7 @@ export function NavBar({
   const explore = section === "explore";
   return (
     <header className="sticky top-0 z-40 border-b-[0.5px] border-[#a7a79f4d] bg-[#161616]/85 backdrop-blur-md">
-      <div className="flex h-[68px] items-center gap-3 px-4 md:gap-5 md:px-6">
+      <div className="flex h-10 items-center gap-2 px-3 md:gap-3 md:px-4">
         <Link href="/" aria-label="Moverse home">
           <Wordmark />
         </Link>
@@ -39,7 +39,7 @@ export function NavBar({
           <Link
             href="/explore"
             className={cn(
-              "px-2.5 text-[13px] tracking-[-0.01em]",
+              "px-2 text-[12px] tracking-[-0.01em]",
               section === "explore" || section === "pool" ? "text-foreground" : "text-quiet hover:text-foreground",
             )}
           >
@@ -56,7 +56,7 @@ export function NavBar({
               aria-label="Search token or mint"
               autoComplete="off"
               spellCheck={false}
-              className="h-9 rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] px-4 text-[13px] text-foreground placeholder:text-faint"
+              className="h-[26px] rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#1c1c1c] px-3 text-[12px] text-foreground placeholder:text-faint"
             />
           </div>
         ) : (
@@ -72,18 +72,18 @@ export function NavBar({
           ) : null}
           {explore && onAlerts ? (
             <div className="flex items-center gap-2" title={alertNote ?? "Sound and a browser notification when a new pool clears"}>
-              <button type="button" className="text-[13px] text-quiet hover:text-foreground" onClick={() => onAlerts(!alertsOn)}>
+              <button type="button" className="text-[12px] text-quiet hover:text-foreground" onClick={() => onAlerts(!alertsOn)}>
                 Alerts
               </button>
               <Switch checked={!!alertsOn} onCheckedChange={onAlerts} aria-label="Pool alerts" />
             </div>
           ) : null}
           {explore && onScan ? (
-            <Button type="button" onClick={onScan} disabled={scanning} className="h-9 rounded-none px-3.5 text-[13px] font-medium tracking-[-0.01em]">
+            <Button type="button" onClick={onScan} disabled={scanning} className="h-[26px] rounded-none px-2.5 text-[12px] font-medium tracking-[-0.01em]">
               {scanning ? "Scanning" : "Scan"}
             </Button>
           ) : (
-            <Link href="/explore" className="inline-flex h-9 items-center bg-primary px-3.5 text-[13px] font-medium tracking-[-0.01em] text-primary-foreground">
+            <Link href="/explore" className="inline-flex h-[26px] items-center bg-primary px-2.5 text-[12px] font-medium tracking-[-0.01em] text-primary-foreground">
               Open explore
             </Link>
           )}

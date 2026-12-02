@@ -111,13 +111,13 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
   return (
     <aside className="flex h-full min-h-0 w-full flex-col">
       <section className="flex min-h-0 flex-col overflow-hidden" style={{ height: sections.tracker }}>
-        <header className="flex h-8 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-3">
+        <header className="flex h-6 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
           <span className="micro">Tracker ({tracked.length})</span>
           <form className="ml-auto" onSubmit={(event) => { event.preventDefault(); track(draft); setDraft(""); }}>
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add wallet" aria-label="Add wallet" className="h-6 w-28 bg-transparent text-[11px] outline-none placeholder:text-faint" />
           </form>
         </header>
-        <div className="grid grid-cols-[1fr_64px_92px_14px] gap-1 px-3 py-1 text-faint">
+        <div className="grid grid-cols-[1fr_64px_92px_14px] gap-1 px-2 py-0.5 text-faint">
           <span className="micro">Wallet</span>
           <span className="micro text-right">Value</span>
           <span className="micro text-right">Range</span>
@@ -127,7 +127,7 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
           {tracked.map((item) => {
             const hit = byWallet.get(item.address);
             return (
-              <div key={item.address} className="grid grid-cols-[1fr_64px_92px_14px] items-center gap-1 px-3 py-1 hover:bg-[#161616]" title={hit ? swimmerTip(hit, false) : `${item.address}\nNo position in this pool`}>
+              <div key={item.address} className="grid grid-cols-[1fr_64px_92px_14px] items-center gap-1 px-2 py-0.5 hover:bg-[#161616]" title={hit ? swimmerTip(hit, false) : `${item.address}\nNo position in this pool`}>
                 <span className="flex min-w-0 items-center gap-1">
                   {editing === item.address ? (
                     <input autoFocus defaultValue={item.label} aria-label="Wallet label" className="h-5 w-16 bg-transparent text-[11px] outline-none" onBlur={(event) => { setTracked((current) => current.map((row) => row.address === item.address ? { ...row, label: event.target.value.trim() || short(item.address) } : row)); setEditing(null); }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
@@ -150,10 +150,10 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
       </section>
       <HSplit label="Resize tracker" onReset={() => setSections((current) => ({ ...current, tracker: SIDE_DEFAULT.tracker }))} onPointerDown={(event) => dragSection(event, sections.tracker, 1, 96, 480, (tracker) => setSections((current) => ({ ...current, tracker })))} />
       <section className="flex min-h-0 flex-col overflow-hidden border-t-[0.5px] border-[#a7a79f4d]" style={{ height: sections.pools }}>
-        <header className="flex h-8 items-center border-b-[0.5px] border-[#a7a79f4d] px-3">
+        <header className="flex h-6 items-center border-b-[0.5px] border-[#a7a79f4d] px-2">
           <span className="micro">Pools{pools ? ` (${rows.length})` : ""}</span>
         </header>
-        <div className="grid min-w-[460px] grid-cols-[84px_72px_64px_48px_48px_56px_52px] gap-1 px-3 py-1 text-faint">
+        <div className="grid min-w-[460px] grid-cols-[84px_72px_64px_48px_48px_56px_52px] gap-1 px-2 py-0.5 text-faint">
           <span className="micro">DEX</span>
           <span className="micro">Pair</span>
           <span className="micro text-right">Fee</span>
@@ -171,7 +171,7 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
               key={`${row.chain}:${row.address}`}
               type="button"
               onClick={() => router.push(`/pool/${row.chain}/${row.address}`)}
-              className={`grid min-w-[460px] grid-cols-[84px_72px_64px_48px_48px_56px_52px] gap-1 px-3 py-1 text-left hover:bg-[#161616] ${row.address === address ? "bg-[#1c1c1c] shadow-[inset_2px_0_0_#F5C518]" : ""}`}
+              className={`grid min-w-[460px] grid-cols-[84px_72px_64px_48px_48px_56px_52px] gap-1 px-2 py-0.5 text-left hover:bg-[#161616] ${row.address === address ? "bg-[#1c1c1c] shadow-[inset_2px_0_0_#F5C518]" : ""}`}
             >
               <span className="flex min-w-0 items-center gap-1">
                 <i className="grid size-4 shrink-0 place-items-center bg-[#1c1c1c] text-[9px] text-brand">{row.dex.slice(0, 1)}</i>
@@ -192,10 +192,10 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
       </section>
       <HSplit label="Resize pools" onReset={() => setSections((current) => ({ ...current, pools: SIDE_DEFAULT.pools }))} onPointerDown={(event) => dragSection(event, sections.pools, 1, 96, 640, (poolsHeight) => setSections((current) => ({ ...current, pools: poolsHeight })))} />
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden border-t-[0.5px] border-[#a7a79f4d]">
-        <header className="flex h-8 items-center border-b-[0.5px] border-[#a7a79f4d] px-3" title={swimmers?.message}>
+        <header className="flex h-6 items-center border-b-[0.5px] border-[#a7a79f4d] px-2" title={swimmers?.message}>
           <span className="micro">Swimmers{swimmers?.count != null ? ` (${swimmers.count})` : ""}</span>
         </header>
-        <div className="grid grid-cols-[1fr_64px_92px_14px_28px] gap-1 px-3 py-1 text-faint">
+        <div className="grid grid-cols-[1fr_64px_92px_14px_28px] gap-1 px-2 py-0.5 text-faint">
           <span className="micro">Wallet</span>
           <span className="micro text-right">Value</span>
           <span className="micro text-right">Range</span>
@@ -209,7 +209,7 @@ export function PoolSide({ chain, address, mint }: { chain: string; address: str
           {swimmers?.status === "error" ? <p className="px-3 py-4 text-[12px] text-down">{swimmers.message}</p> : null}
           {swimmers?.status === "ok" && swimmerRows.length === 0 ? <p className="px-3 py-6 text-center text-[12px] text-faint">No positions with liquidity.</p> : null}
           {swimmerRows.map((row) => (
-            <div key={row.wallet} title={swimmerTip(row, copied === row.wallet)} className="grid grid-cols-[1fr_64px_92px_14px_28px] items-center gap-1 px-3 py-1 hover:bg-[#161616]">
+            <div key={row.wallet} title={swimmerTip(row, copied === row.wallet)} className="grid grid-cols-[1fr_64px_92px_14px_28px] items-center gap-1 px-2 py-0.5 hover:bg-[#161616]">
               <span className="flex min-w-0 items-center gap-1">
                 <button type="button" aria-label={tracked.some((item) => item.address === row.wallet) ? "Tracked" : "Track wallet"} className={tracked.some((item) => item.address === row.wallet) ? "text-brand" : "text-faint hover:text-foreground"} onClick={() => track(row.wallet)}>
                   <Star size={11} fill={tracked.some((item) => item.address === row.wallet) ? "currentColor" : "none"} />

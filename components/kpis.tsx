@@ -32,14 +32,14 @@ export function Kpis({
       {items.map((item, index) => (
         <div
           key={item.label}
-          className={`border-[#a7a79f4d] px-4 py-4 md:px-5 md:py-5 ${
+          className={`border-[#a7a79f4d] px-3 py-2 ${
             index === 0 ? "border-r-[0.5px] border-b-[0.5px] lg:border-b-0" : ""
           } ${index === 1 ? "border-b-[0.5px] lg:border-r-[0.5px] lg:border-b-0" : ""} ${
             index === 2 ? "border-r-[0.5px]" : ""
           }`}
         >
           <p className="micro text-faint">{item.label}</p>
-          <p className={`nums mt-2 text-[28px] leading-none tracking-[-0.04em] md:text-[32px] ${item.tone}`}>
+          <p className={`nums mt-1 text-[18px] leading-none tracking-[-0.04em] ${item.tone}`}>
             {item.value}
           </p>
           {"hint" in item && item.hint ? <p className="micro mt-2 text-quiet">{item.hint}</p> : null}

@@ -113,19 +113,19 @@ export function DlmmForm({
 
   return (
     <aside className="flex h-full w-full flex-col bg-[#101010]">
-      <div className="flex h-9 items-center border-b-[0.5px] border-[#a7a79f4d]">
+      <div className="flex h-7 items-center border-b-[0.5px] border-[#a7a79f4d]">
         {(["position", "limit", "swap"] as const).map((item) => (
-          <button key={item} type="button" className={`h-full px-3 text-[12px] ${tab === item ? "text-foreground" : "text-faint"}`} onClick={() => setTab(item)}>
+          <button key={item} type="button" className={`h-full px-2 text-[11px] ${tab === item ? "text-foreground" : "text-faint"}`} onClick={() => setTab(item)}>
             {item === "position" ? "Create Position" : item === "limit" ? "Limit Order" : "Swap"}
           </button>
         ))}
-        <button type="button" className="ml-auto px-3 text-[14px] text-quiet" onClick={() => setSettingsOpen(true)} aria-label="Global settings">⚙</button>
+        <button type="button" className="ml-auto px-2 text-[12px] text-quiet" onClick={() => setSettingsOpen(true)} aria-label="Global settings">⚙</button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 text-[12px]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 text-[11px]">
         {tab === "position" ? (
           <>
             <div className="flex items-center justify-between">
-              <span className="text-[13px]">Amount</span>
+              <span className="text-[12px]">Amount</span>
               <button type="button" className={auto ? "text-foreground" : "text-faint"} onClick={() => setAuto((value) => !value)} aria-pressed={auto}>
                 Auto-Fill {auto ? "ON" : "OFF"}
               </button>
@@ -137,12 +137,12 @@ export function DlmmForm({
             </div>
             <div className="grid grid-cols-4 border-[0.5px] border-[#a7a79f4d]">
               {(["spot", "curve", "bidask"] as const).map((item) => (
-                <button key={item} type="button" className={`flex h-16 flex-col items-center justify-center gap-1 border-r-[0.5px] border-[#a7a79f4d] hover:bg-[#161616] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#F5C518] ${strategy === item ? "bg-[#1c1c1c] text-foreground shadow-[inset_0_-2px_0_#F5C518]" : "text-quiet"}`} onClick={() => { setStrategy(item); otherSide(amountX, "x", item); }}>
+                <button key={item} type="button" className={`flex h-[40px] flex-col items-center justify-center gap-0.5 border-r-[0.5px] border-[#a7a79f4d] hover:bg-[#161616] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#F5C518] ${strategy === item ? "bg-[#1c1c1c] text-foreground shadow-[inset_0_-2px_0_#F5C518]" : "text-quiet"}`} onClick={() => { setStrategy(item); otherSide(amountX, "x", item); }}>
                   <StrategyGlyph kind={item} />
                   <span>{item === "spot" ? "Spot" : item === "curve" ? "Curve" : "Bid Ask"}</span>
                 </button>
               ))}
-              <button type="button" disabled title="Coming soon" className="flex h-16 cursor-not-allowed flex-col items-center justify-center gap-1 text-faint">
+              <button type="button" disabled title="Coming soon" className="flex h-[40px] cursor-not-allowed flex-col items-center justify-center gap-0.5 text-faint">
                 <span className="bg-primary px-1 text-[9px] font-medium tracking-[0.4px] text-primary-foreground">SOON</span>
                 <span>DLMM Pro</span>
               </button>
@@ -206,7 +206,7 @@ export function DlmmForm({
       </div>
       <div className="border-t-[0.5px] border-[#a7a79f4d] p-3">
         {href ? (
-          <a href={href} target="_blank" rel="noreferrer" className="flex h-9 items-center justify-center bg-primary text-[13px] font-medium text-primary-foreground">
+          <a href={href} target="_blank" rel="noreferrer" className="flex h-7 items-center justify-center bg-primary text-[12px] font-medium text-primary-foreground">
             Open on Meteora
           </a>
         ) : (
@@ -261,10 +261,10 @@ export function DlmmForm({
 
 function Amount({ label, value, usdValue, onChange }: { label: string; value: string; usdValue: number | null; onChange: (value: string) => void }) {
   return (
-    <div className="mt-2 border-[0.5px] border-[#a7a79f4d] p-2">
-      <div className="flex justify-between text-[11px] text-faint"><span>{label}</span><span>0</span></div>
-      <input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" placeholder="0.00" className="mt-1 w-full bg-transparent text-[16px] outline-none" />
-      <div className="flex items-center justify-between text-[11px] text-quiet">
+    <div className="mt-1.5 border-[0.5px] border-[#a7a79f4d] px-2 py-1">
+      <div className="flex justify-between text-[10px] text-faint"><span>{label}</span><span>0</span></div>
+      <input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" placeholder="0.00" className="h-[18px] w-full bg-transparent text-[12px] leading-none outline-none" />
+      <div className="flex items-center justify-between text-[10px] text-quiet">
         <span>{usdValue == null ? "$0.00" : usd(usdValue)}</span>
         <span className="flex gap-2">
           <button type="button" onClick={() => onChange("0")}>25%</button>
@@ -374,8 +374,8 @@ function PriceRange({
         <WeightPreview weights={weights} activeId={activeId} />
         <div ref={track} className="relative mt-3 h-16">
           <div className="absolute inset-x-0 bottom-2 flex h-8 items-end gap-px">
-            {visible.map((bin) => (
-              <div key={bin.binId} className="flex-1 bg-[#303030]" style={{ height: `${((bin.x + bin.y) / maxLiq) * 100}%` }} />
+            {visible.map((bin, index) => (
+              <div key={`${bin.binId}-${index}`} className="flex-1 bg-[#303030]" style={{ height: `${((bin.x + bin.y) / maxLiq) * 100}%` }} />
             ))}
           </div>
           <div className="absolute top-0 bottom-2 bg-[#F5C518]/20" style={{ left: `${((windowBins - below) / (windowBins * 2)) * 100}%`, right: `${((windowBins - above) / (windowBins * 2)) * 100}%` }} />
@@ -436,9 +436,9 @@ function PriceCard({ label, price, current, onMinus, onPlus, onCommit }: { label
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? (price == null ? "" : fmt(price));
   return (
-    <div className="border-[0.5px] border-[#a7a79f4d] p-2">
+    <div className="border-[0.5px] border-[#a7a79f4d] px-1.5 py-1">
       <p className="text-[11px] text-faint">{label}</p>
-      <input value={text} onChange={(event) => setDraft(event.target.value)} onBlur={() => { const next = Number(text); if (Number.isFinite(next) && next > 0) onCommit(next); setDraft(null); }} onKeyDown={(event) => { if (event.key === "Enter") { const next = Number(text); if (Number.isFinite(next) && next > 0) onCommit(next); setDraft(null); } }} className="nums mt-1 w-full bg-transparent text-[14px] outline-none focus:text-brand" />
+      <input value={text} onChange={(event) => setDraft(event.target.value)} onBlur={() => { const next = Number(text); if (Number.isFinite(next) && next > 0) onCommit(next); setDraft(null); }} onKeyDown={(event) => { if (event.key === "Enter") { const next = Number(text); if (Number.isFinite(next) && next > 0) onCommit(next); setDraft(null); } }} className="nums h-[18px] w-full bg-transparent text-[12px] leading-none outline-none focus:text-brand" />
       <div className="mt-2 flex h-6 items-center justify-between">
         <span className="nums text-[11px] text-quiet">{pct == null ? "n/a" : `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`}</span>
         <span className="flex">

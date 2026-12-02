@@ -28,7 +28,22 @@ import { feeLabel, pctChange, ratio, usd } from "@/lib/format";
 import type { Pool, RugLevel } from "@/lib/types";
 import { cn } from "cn";
 
-const DEFAULT_LAYOUT = { left: 300, side: 420, form: 340, bottom: 176 };
+const DEFAULT_LAYOUT = { left: 248, side: 300, form: 272, bottom: 140 };
+
+function fitPanes(layout: typeof DEFAULT_LAYOUT, width: number) {
+  if (width < 640) return layout;
+  const chartMin = width >= 1700 ? 720 : width >= 1280 ? 400 : 320;
+  const budget = width - chartMin - 16;
+  const sum = layout.left + layout.side + layout.form;
+  if (sum <= budget) return layout;
+  const scale = budget / sum;
+  return {
+    ...layout,
+    left: Math.max(156, Math.round(layout.left * scale)),
+    side: Math.max(176, Math.round(layout.side * scale)),
+    form: Math.max(188, Math.round(layout.form * scale)),
+  };
+}
 
 function clamp(value: number | undefined, min: number, max: number, fallback: number) {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -95,6 +110,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
   const [range, setRange] = useState<{ min: number; max: number } | null>(null);
   const reportRange = useCallback((next: { min: number; max: number } | null) => setRange(next), []);
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
+  const [viewport, setViewport] = useState(0);
   const layoutReady = useRef(false);
   const [now, setNow] = useState(0);
   const [clock, setClock] = useState("");
@@ -124,9 +140,9 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
         const parsed = JSON.parse(raw) as Partial<typeof DEFAULT_LAYOUT>;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setLayout({
-          left: clamp(parsed.left, 220, 520, DEFAULT_LAYOUT.left),
-          side: clamp(parsed.side, 300, 680, DEFAULT_LAYOUT.side),
-          form: clamp(parsed.form, 280, 520, DEFAULT_LAYOUT.form),
+          left: clamp(parsed.left, 156, 520, DEFAULT_LAYOUT.left),
+          side: clamp(parsed.side, 176, 680, DEFAULT_LAYOUT.side),
+          form: clamp(parsed.form, 188, 520, DEFAULT_LAYOUT.form),
           bottom: clamp(parsed.bottom, 96, 480, DEFAULT_LAYOUT.bottom),
         });
       } catch { /* keep defaults */ }
@@ -138,6 +154,15 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
     if (!layoutReady.current) return;
     window.localStorage.setItem("moverse.layout.v1", JSON.stringify(layout));
   }, [layout]);
+
+  useEffect(() => {
+    const read = () => setViewport(window.innerWidth);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+
+  const panes = fitPanes(layout, viewport);
 
   useEffect(() => {
     const tick = () => {
@@ -246,12 +271,12 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-auto">
-      <header className="flex h-10 shrink-0 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] bg-[#161616] px-3">
+      <header className="flex h-8 shrink-0 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] bg-[#161616] px-2">
         <Link href="/" aria-label="Moverse home" className="shrink-0">
           <Wordmark />
         </Link>
         <nav className="hidden items-center sm:flex">
-          <Link href="/explore" className="px-2 text-[13px] text-quiet hover:text-foreground">Explore</Link>
+          <Link href="/explore" className="px-2 text-[12px] text-quiet hover:text-foreground">Explore</Link>
         </nav>
         <form
           className="mx-auto hidden w-full max-w-md md:block"
@@ -265,10 +290,10 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search pools or paste address"
             aria-label="Search pools or paste address"
-            className="h-7 w-full rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#101010] px-3 text-[12px] outline-none placeholder:text-faint"
+            className="h-[22px] w-full rounded-full border-[0.5px] border-[#a7a79f4d] bg-[#101010] px-2 text-[12px] outline-none placeholder:text-faint"
           />
         </form>
-        <Link href={liquidityHref || "/explore"} className="ml-auto inline-flex h-7 items-center bg-primary px-3 text-[12px] font-medium text-primary-foreground">
+        <Link href={liquidityHref || "/explore"} className="ml-auto inline-flex h-[22px] items-center bg-primary px-2 text-[11px] font-medium text-primary-foreground">
           {side === "add" ? "Add liquidity" : "Remove liquidity"}
         </Link>
       </header>
@@ -286,11 +311,11 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 max-lg:block">
-        <div className="shrink-0 overflow-hidden border-r-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-r-0" style={{ width: layout.left }}>
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden max-lg:block max-lg:overflow-auto">
+        <div className="min-w-[156px] overflow-hidden border-r-[0.5px] border-[#a7a79f4d] max-lg:min-w-0 max-lg:!w-full max-lg:!max-w-none max-lg:border-r-0" style={{ flex: "0 1 auto", width: panes.left, maxWidth: panes.left }}>
           <DlmmLeft data={data} now={now} />
         </div>
-        <Split axis="x" label="Resize left panel" onReset={() => setLayout((current) => ({ ...current, left: DEFAULT_LAYOUT.left }))} onPointerDown={(event) => dragSize(event, layout.left, "x", 1, 220, 520, (left) => setLayout((current) => ({ ...current, left })))} />
+        <Split axis="x" label="Resize left panel" onReset={() => setLayout((current) => ({ ...current, left: DEFAULT_LAYOUT.left }))} onPointerDown={(event) => dragSize(event, panes.left, "x", 1, 156, 520, (left) => setLayout((current) => ({ ...current, left })))} />
         {watchOpen ? (
         <aside className="fixed inset-y-10 left-0 z-40 flex w-[260px] flex-col border-r-[0.5px] border-[#a7a79f4d] bg-[#101010]">
           <div className="flex h-8 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-2">
@@ -360,13 +385,13 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
         </aside>
         ) : null}
 
-        <section className="flex min-w-0 flex-1 flex-col max-lg:min-h-[640px]">
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b-[0.5px] border-[#a7a79f4d] px-3">
+        <section className="@container flex min-h-0 min-w-[220px] flex-1 flex-col overflow-hidden max-lg:min-h-[520px] max-lg:min-w-0">
+          <div className="flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b-[0.5px] border-[#a7a79f4d] px-2">
             <button type="button" className={stars.includes(`${chain}:${address}`) ? "text-brand" : "text-faint"} aria-label="Star this pool" onClick={() => toggleStar(`${chain}:${address}`)}>
               <Star size={13} fill={stars.includes(`${chain}:${address}`) ? "currentColor" : "none"} />
             </button>
             {pool ? <TokenLogo src={pool.base.logo} symbol={pool.base.symbol} size={16} /> : null}
-            <span className="text-[13px]">{pool ? `${pool.base.symbol}/${pool.quote.symbol}` : "—"}</span>
+            <span className="truncate text-[12px]">{pool ? `${pool.base.symbol}/${pool.quote.symbol}` : "—"}</span>
             <button type="button" className="text-[11px] text-quiet" onClick={() => setWatchOpen(true)}>Watchlist</button>
             <button
               type="button"
@@ -391,7 +416,7 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
               </span>
             ) : null}
           </div>
-          <div className="grid shrink-0 grid-cols-4 border-b-[0.5px] border-[#a7a79f4d] md:grid-cols-8">
+          <div className="grid shrink-0 grid-cols-4 border-b-[0.5px] border-[#a7a79f4d] @min-[560px]:grid-cols-8">
             <Cell label="1h change" value={pool ? pctChange(pool.change1h) : "—"} className={pool ? dirClass(pool.change1h) : ""} />
             <Cell label="24h change" value={pool ? pctChange(pool.change24h) : "—"} className={pool ? dirClass(pool.change24h) : ""} />
             <Cell label="24h volume" value={usd(pool?.volume24h ?? null)} />
@@ -437,15 +462,16 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
               <button type="button" className={cn("h-6 px-2 text-[12px]", scale === "mcap" ? "bg-primary text-primary-foreground" : "text-quiet")} onClick={() => setScale("mcap")}>MCap</button>
             </div>
           </div>
-          <div className="relative min-h-[240px] flex-1">
+          <div className="relative min-h-[120px] flex-1 overflow-hidden">
             {data?.candles && data.candles.length > 1 ? <Ohlc candles={data.candles} /> : null}
-            {error ? <p className="p-4 text-[13px] text-down">{error}</p> : null}
-            {!data && !error ? <p className="p-4 text-[13px] text-quiet">Loading the pool…</p> : null}
-            {scale === "mcap" ? (
-              <p className="grid h-full place-items-center text-[13px] text-faint">n/a — the public candle feed is price, not market cap.</p>
-            ) : (
-              <CandlePane candles={data?.candles ?? []} lines={binLines ? range : null} />
-            )}
+            {error && !data ? <p className="grid h-full place-items-center px-3 text-[12px] text-down">{error}</p> : null}
+            {!data && !error ? <p className="grid h-full place-items-center text-[12px] text-quiet">Loading the pool…</p> : null}
+            {data && scale === "mcap" ? (
+              <p className="grid h-full place-items-center px-3 text-center text-[12px] text-faint">n/a — the public candle feed is price, not market cap.</p>
+            ) : null}
+            {data && scale !== "mcap" ? (
+              <CandlePane candles={data.candles} lines={binLines ? alignedLines(data.candles, range, data.meteora?.tokenY?.price ?? null) : null} />
+            ) : null}
           </div>
           <div className="flex h-7 shrink-0 items-center gap-2 border-t-[0.5px] border-[#a7a79f4d] px-2">
             {["1D", "5D", "1M"].map((label) => (
@@ -453,8 +479,8 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
             ))}
             <span className="ml-auto nums text-[11px] text-quiet">{clock}</span>
           </div>
-          <div className="flex shrink-0 flex-col border-t-[0.5px] border-[#a7a79f4d]" style={{ height: layout.bottom }}>
-            <Split axis="y" label="Resize lower panel" onReset={() => setLayout((current) => ({ ...current, bottom: DEFAULT_LAYOUT.bottom }))} onPointerDown={(event) => dragSize(event, layout.bottom, "y", -1, 96, 480, (bottom) => setLayout((current) => ({ ...current, bottom })))} />
+          <div className="flex shrink-0 flex-col border-t-[0.5px] border-[#a7a79f4d]" style={{ height: panes.bottom }}>
+            <Split axis="y" label="Resize lower panel" onReset={() => setLayout((current) => ({ ...current, bottom: DEFAULT_LAYOUT.bottom }))} onPointerDown={(event) => dragSize(event, panes.bottom, "y", -1, 96, 480, (bottom) => setLayout((current) => ({ ...current, bottom })))} />
             <div className="flex h-7 items-center gap-3 border-b-[0.5px] border-[#a7a79f4d] px-3">
               {(["positions", "limits", "history", "trades", "farmers", "holders", "safety"] as const).map((item) => (
                 <button key={item} type="button" onClick={() => setTab(item)} className={cn("micro", tab === item ? "text-foreground" : "text-faint")}>
@@ -468,12 +494,12 @@ export function PoolTerminal({ chain, address }: { chain: string; address: strin
           </div>
         </section>
 
-        <Split axis="x" label="Resize pools column" onReset={() => setLayout((current) => ({ ...current, side: DEFAULT_LAYOUT.side }))} onPointerDown={(event) => dragSize(event, layout.side, "x", -1, 300, 680, (sideWidth) => setLayout((current) => ({ ...current, side: sideWidth })))} />
-        <div className="shrink-0 overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-l-0" style={{ width: layout.side }}>
+        <Split axis="x" label="Resize pools column" onReset={() => setLayout((current) => ({ ...current, side: DEFAULT_LAYOUT.side }))} onPointerDown={(event) => dragSize(event, panes.side, "x", -1, 176, 680, (sideWidth) => setLayout((current) => ({ ...current, side: sideWidth })))} />
+        <div className="min-w-[176px] overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:min-w-0 max-lg:!w-full max-lg:!max-w-none max-lg:border-l-0" style={{ flex: "0 1 auto", width: panes.side, maxWidth: panes.side }}>
           <PoolSide chain={chain} address={address} mint={data?.meteora?.tokenX?.address || pool?.base.mint || null} />
         </div>
-        <Split axis="x" label="Resize action panel" onReset={() => setLayout((current) => ({ ...current, form: DEFAULT_LAYOUT.form }))} onPointerDown={(event) => dragSize(event, layout.form, "x", -1, 280, 520, (form) => setLayout((current) => ({ ...current, form })))} />
-        <div className="shrink-0 overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:w-full max-lg:border-l-0" style={{ width: layout.form }}>
+        <Split axis="x" label="Resize action panel" onReset={() => setLayout((current) => ({ ...current, form: DEFAULT_LAYOUT.form }))} onPointerDown={(event) => dragSize(event, panes.form, "x", -1, 188, 520, (form) => setLayout((current) => ({ ...current, form })))} />
+        <div className="min-w-[188px] overflow-hidden border-l-[0.5px] border-[#a7a79f4d] max-lg:min-w-0 max-lg:!w-full max-lg:!max-w-none max-lg:border-l-0" style={{ flex: "0 1 auto", width: panes.form, maxWidth: panes.form }}>
           <DlmmForm data={data} onRange={reportRange} />
         </div>
       </div>
@@ -497,7 +523,7 @@ function BottomPane({ tab, data, trades, now }: { tab: BottomTab; data: PoolDeta
     return (
       <div className="grid h-full place-items-center px-4 text-center">
         <div>
-          <p className="text-[14px]">No Wallet Connected</p>
+          <p className="text-[12px]">No Wallet Connected</p>
           <p className="mt-1 text-[12px] text-faint">Connect your wallet to view your open {tab === "positions" ? "positions" : "limit orders"}</p>
           <p className="mt-3 inline-flex h-8 items-center bg-primary px-3 text-[12px] font-medium text-primary-foreground">
             {tab === "positions" ? "Create Position" : "Create Limit Order"}
@@ -542,7 +568,7 @@ function BottomPane({ tab, data, trades, now }: { tab: BottomTab; data: PoolDeta
     return (
       <div className="grid h-full place-items-center px-4 text-center">
         <div>
-          <p className="nums text-[28px]">{data.farmers == null ? "n/a" : data.farmers.toLocaleString()}</p>
+          <p className="nums text-[18px]">{data.farmers == null ? "n/a" : data.farmers.toLocaleString("en-US")}</p>
           <p className="mt-1 max-w-sm text-[12px] text-faint">
             {pool.feeKind === "dlmm"
               ? "Distinct wallets with a Meteora DLMM position on this pair."
@@ -607,9 +633,12 @@ function Ohlc({ candles }: { candles: Candle[] }) {
     if (candle.l < low) low = candle.l;
   }
   return (
-    <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-between text-[11px]">
-      <p className="nums text-quiet">O {last?.o.toPrecision(4)} H {last?.h.toPrecision(4)} L {last?.l.toPrecision(4)} C {last?.c.toPrecision(4)} V {last ? last.v.toFixed(0) : "n/a"}</p>
-      <p className="nums"><span className="text-up">High {high.toPrecision(4)}</span> <span className="text-down">Low {low.toPrecision(4)}</span></p>
+    <div className="pointer-events-none absolute inset-x-1 top-1 z-10 truncate text-[10px]">
+      <p className="nums truncate text-quiet">
+        O {last?.o.toPrecision(4)} H {last?.h.toPrecision(4)} L {last?.l.toPrecision(4)} C {last?.c.toPrecision(4)}
+        <span className="text-up">  High {high.toPrecision(4)}</span>
+        <span className="text-down">  Low {low.toPrecision(4)}</span>
+      </p>
     </div>
   );
 }
@@ -625,7 +654,7 @@ function CandlePane({ candles, lines }: { candles: Candle[]; lines: { min: numbe
         background: { type: ColorType.Solid, color: "#101010" },
         textColor: "#85857a",
         fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
-        fontSize: 11,
+        fontSize: 10,
       },
       grid: {
         vertLines: { color: "rgba(167,167,159,0.12)" },
@@ -642,14 +671,17 @@ function CandlePane({ candles, lines }: { candles: Candle[]; lines: { min: numbe
       wickDownColor: "#e8695e",
     });
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "right" }, 1);
-    const rows = candles.map((candle) => ({
-      time: (candle.t > 1e12 ? Math.floor(candle.t / 1000) : candle.t) as UTCTimestamp,
-      open: candle.o,
-      high: candle.h,
-      low: candle.l,
-      close: candle.c,
-      volume: candle.v,
-    }));
+    const seen = new Set<number>();
+    const rows = candles.flatMap((candle) => {
+      const time = (candle.t > 1e12 ? Math.floor(candle.t / 1000) : candle.t) as UTCTimestamp;
+      if (seen.has(time)) return [];
+      seen.add(time);
+      return [{ time, open: candle.o, high: candle.h, low: candle.l, close: candle.c, volume: candle.v }];
+    }).sort((a, b) => a.time - b.time);
+    if (rows.length < 2) {
+      chart.remove();
+      return;
+    }
     series.setData(rows.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
     if (lines) {
       series.createPriceLine({ price: lines.min, color: "#F5C518", lineWidth: 1, title: "Min bin" });
@@ -661,11 +693,11 @@ function CandlePane({ candles, lines }: { candles: Candle[]; lines: { min: numbe
       color: row.close >= row.open ? "rgba(112,214,175,0.5)" : "rgba(232,105,94,0.5)",
     })));
     const panes = chart.panes();
-    if (panes[1]) panes[1].setHeight(72);
+    if (panes[1]) panes[1].setHeight(36);
     chart.timeScale().fitContent();
     return () => chart.remove();
   }, [candles, lines]);
-  if (candles.length < 2) return <p className="grid h-full place-items-center text-[13px] text-faint">n/a</p>;
+  if (candles.length < 2) return <p className="grid h-full place-items-center text-[12px] text-faint">n/a</p>;
   return <div ref={ref} className="h-full w-full" />;
 }
 
@@ -679,11 +711,30 @@ function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () 
 
 function Cell({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className="border-r-[0.5px] border-[#a7a79f4d] px-2 py-1">
-      <p className="micro text-faint">{label}</p>
-      <p className={cn("nums text-[12px]", className)}>{value}</p>
+    <div className="min-w-0 overflow-hidden border-r-[0.5px] border-[#a7a79f4d] px-1.5 py-0.5">
+      <p className="micro truncate text-faint">{label}</p>
+      <p className={cn("nums truncate text-[11px]", className)}>{value}</p>
     </div>
   );
+}
+
+function alignedLines(
+  candles: Candle[],
+  range: { min: number; max: number } | null,
+  quoteUsd: number | null,
+): { min: number; max: number } | null {
+  if (!range) return null;
+  const close = candles.length ? candles[candles.length - 1].c : null;
+  const mid = (range.min + range.max) / 2;
+  if (close == null || !(mid > 0)) return range;
+  const raw = close / mid;
+  if (raw > 0.2 && raw < 5) return range;
+  if (quoteUsd != null && quoteUsd > 0) {
+    const scaled = mid * quoteUsd;
+    const ratio = close / scaled;
+    if (scaled > 0 && ratio > 0.2 && ratio < 5) return { min: range.min * quoteUsd, max: range.max * quoteUsd };
+  }
+  return null;
 }
 
 function rugClass(level: RugLevel) {

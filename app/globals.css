@@ -130,10 +130,13 @@
     @apply border-border outline-ring/50;
   }
   html {
+    font-size: 12px;
     @apply font-sans;
   }
   body {
     @apply bg-background text-foreground;
+    font-size: 12px;
+    line-height: 1.25;
     font-feature-settings: "ss01" on;
   }
   ::selection {
@@ -142,11 +145,22 @@
   }
 }
 
+/* Panel scroll stays usable; the bar itself stays invisible. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 .micro {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1.2;
-  letter-spacing: 0.55px;
+  font-size: 10px;
+  line-height: 1.15;
+  letter-spacing: 0.5px;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }

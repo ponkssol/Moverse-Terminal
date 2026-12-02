@@ -21,10 +21,10 @@ export function DlmmLeft({ data, now }: { data: PoolDetail | null; now: number }
   }
 
   return (
-    <aside className="h-full w-full overflow-y-auto text-[12px] max-lg:max-h-[70vh]">
-      <div className="px-3 py-3">
-        <p className="text-[13px]">{pool?.name ?? (row ? `${row.base.symbol}-${row.quote.symbol}` : "Pool")}</p>
-        <p className="mt-1 text-[11px] text-quiet">Fee: {fmtPct(pool?.baseFeePct ?? row?.feePct ?? null)} • Bin Step: {pool?.binStep ?? "n/a"}</p>
+    <aside className="h-full w-full overflow-y-auto text-[11px] max-lg:max-h-[70vh]">
+      <div className="px-2 py-1.5">
+        <p className="text-[12px]">{pool?.name ?? (row ? `${row.base.symbol}-${row.quote.symbol}` : "Pool")}</p>
+        <p className="text-[10px] text-quiet">Fee: {fmtPct(pool?.baseFeePct ?? row?.feePct ?? null)} • Bin Step: {pool?.binStep ?? "n/a"}</p>
       </div>
       <Group title="Pool" open={open.Pool} onToggle={() => toggle("Pool")}>
         <Field label="Current pool price" value={pool?.price == null ? (row?.priceUsd == null ? "n/a" : `$${row.priceUsd}`) : `${fmtPx(pool.price)} ${pool.tokenY?.symbol ?? ""}/${pool.tokenX?.symbol ?? ""}`} />
@@ -127,20 +127,20 @@ export function DlmmLeft({ data, now }: { data: PoolDetail | null; now: number }
 function Group({ title, open, onToggle, children }: { title: string; open?: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <section className="border-t-[0.5px] border-[#a7a79f4d]">
-      <button type="button" onClick={onToggle} className="flex h-8 w-full items-center px-3 text-left hover:bg-[#161616]">
+      <button type="button" onClick={onToggle} className="flex h-[18px] w-full items-center px-2 text-left hover:bg-[#161616]">
         <span className="micro">{title}</span>
-        <span className="ml-auto text-[11px] text-faint">{open ? "–" : "+"}</span>
+        <span className="ml-auto text-[10px] text-faint">{open ? "–" : "+"}</span>
       </button>
-      {open ? <div className="pb-2">{children}</div> : null}
+      {open ? <div className="pb-1">{children}</div> : null}
     </section>
   );
 }
 
 function Field({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
-    <div className="flex h-8 items-center justify-between gap-3 px-3" title={title ?? value}>
-      <span className="text-faint">{label}</span>
-      <span className="nums truncate text-right">{value}</span>
+    <div className="flex h-[18px] items-center justify-between gap-2 px-2" title={title ?? value}>
+      <span className="micro truncate text-faint">{label}</span>
+      <span className="nums truncate text-right text-[11px]">{value}</span>
     </div>
   );
 }
@@ -151,7 +151,7 @@ function Tile({ label, value }: { label: string; value: string }) {
 
 function TokenLine({ symbol, mint, amount, share }: { symbol?: string; mint?: string; amount: number | null; share: number | null }) {
   const text = `${symbol ?? "—"} ${mint ? short(mint) : ""} · ${amount == null ? "n/a" : compact(amount)} · ${fmtPct(share)}`;
-  return <p className="truncate px-3 text-[11px] leading-8 text-quiet" title={text}>{text}</p>;
+  return <p className="truncate px-2 text-[10px] leading-[18px] text-quiet" title={text}>{text}</p>;
 }
 
 function BinChart({ bins, active, xSymbol, ySymbol }: { bins: MeteoraPool["bins"]; active: number | null; xSymbol: string; ySymbol: string }) {
@@ -160,8 +160,8 @@ function BinChart({ bins, active, xSymbol, ySymbol }: { bins: MeteoraPool["bins"
   return (
     <div>
       <div className="flex h-16 items-end gap-px">
-        {bins.map((bin) => (
-          <div key={bin.binId} className="flex h-full flex-1 flex-col justify-end" title={`Bin ${bin.binId} · ${fmtPx(bin.price)}`}>
+        {bins.map((bin, index) => (
+          <div key={`${bin.binId}-${index}`} className="flex h-full flex-1 flex-col justify-end" title={`Bin ${bin.binId} · ${fmtPx(bin.price)}`}>
             <div style={{ height: `${(bin.x / max) * 100}%`, background: "#F5C518" }} />
             <div style={{ height: `${(bin.y / max) * 100}%`, background: "#7ec8e3" }} />
             {bin.binId === active ? <div className="h-0.5 bg-foreground" /> : null}
@@ -178,7 +178,7 @@ function VolumeBars({ days }: { days: MeteoraPool["volumeDays"] }) {
   if (!days.length) return null;
   return (
     <div className="flex h-8 items-end gap-1">
-      {days.slice(-8).map((day) => <div key={day.t} title={`${new Date(day.t * 1000).toISOString().slice(0, 10)} · ${full(day.volume)}`} className="flex-1 bg-brand/70" style={{ height: `${(day.volume / max) * 100}%` }} />)}
+      {days.slice(-8).map((day, index) => <div key={`${day.t}-${index}`} title={`${new Date(day.t * 1000).toISOString().slice(0, 10)} · ${full(day.volume)}`} className="flex-1 bg-brand/70" style={{ height: `${(day.volume / max) * 100}%` }} />)}
     </div>
   );
 }
@@ -203,7 +203,7 @@ function chg(value: number | null) {
 }
 function count(value: number | null, change: number | null) {
   if (value == null) return "n/a";
-  const text = value >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Math.round(value));
+  const text = value >= 1000 ? value.toLocaleString("en-US", { maximumFractionDigits: 0 }) : String(Math.round(value));
   return `${text} ${chg(change)}`.trim();
 }
 function compact(value: number) {
@@ -214,7 +214,7 @@ function compact(value: number) {
 }
 function full(value: number | null) {
   if (value == null) return "n/a";
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 function valueOf(amount: number | null, price: number | null | undefined) {
   if (amount == null || price == null) return null;
