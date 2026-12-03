@@ -145,15 +145,38 @@
   }
 }
 
-/* Panel scroll stays usable; the bar itself stays invisible. */
-* {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+/* Classic (non-overlay) scrollbars stay hidden. Wheel and trackpad scrolling still work. */
+*,
+*::before,
+*::after,
+html,
+body {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
-*::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
   display: none;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner,
+*::-webkit-scrollbar-button,
+html::-webkit-scrollbar-thumb,
+html::-webkit-scrollbar-track,
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-track,
+body::-webkit-scrollbar-corner {
+  background: transparent;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 .micro {
